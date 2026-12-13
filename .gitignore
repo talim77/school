@@ -1,0 +1,19 @@
+# Dependencies & build caches
+node_modules/
+npm-debug.log*
+
+# Local database, session secrets, backups & runtime data
+data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+.env
+.env.*
+*.bak
+*.backup
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/

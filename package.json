@@ -1,0 +1,17 @@
+{
+  "name": "vidyaos-school-erp",
+  "version": "1.0.0",
+  "description": "VidyaOS — Role-Based, Offline-Capable School Management Web App (St. Xavier Public School)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "build:css": "tailwindcss -i ./src/styles/input.css -o ./public/css/styles.css --minify",
+    "watch:css": "tailwindcss -i ./src/styles/input.css -o ./public/css/styles.css --watch",
+    "test": "node --test tests/*.test.js"
+  },
+  "devDependencies": {
+    "@tailwindcss/forms": "^0.5.9",
+    "tailwindcss": "^3.4.17"
+  }
+}
