@@ -143,7 +143,7 @@ function createAppServer(options = {}) {
 
       for (const handler of handlers) {
         const handled = await handler(req, res, pathname, ctx);
-        if (handled) return;
+        if (handled || res.writableEnded || res.headersSent) return;
       }
 
       return sendJson(res, 404, { error: 'API endpoint not found' });

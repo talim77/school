@@ -1,12 +1,14 @@
 'use strict';
 
 function sendJson(res, status, payload) {
+  if (res.writableEnded || res.headersSent) return true;
   const body = JSON.stringify(payload);
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Content-Length': Buffer.byteLength(body)
   });
   res.end(body);
+  return true;
 }
 
 function readJsonBody(req, maxBytes = 512 * 1024) {
