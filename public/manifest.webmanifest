@@ -1,0 +1,17 @@
+{
+  "name": "VidyaOS — St. Xavier Public School",
+  "short_name": "VidyaOS",
+  "description": "Role-Based, Offline-Capable School Management Web App",
+  "start_url": "/login.html",
+  "display": "standalone",
+  "background_color": "#fcf8fe",
+  "theme_color": "#3730A3",
+  "icons": [
+    {
+      "src": "/icons/vidyaos-crest.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

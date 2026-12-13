@@ -1,0 +1,511 @@
+(function (global) {
+  'use strict';
+
+  var S = global.VidyaSecurity;
+  var ODB = global.VidyaOfflineDB;
+
+  var sessionState = {
+    csrfToken: '',
+    user: null,
+    academicYear: '2026-27',
+    schoolName: 'St. Xavier Public School',
+    affiliation: 'CBSE · Affiliation',
+    academicYears: []
+  };
+
+  var ICONS = {
+    dashboard: 'M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z',
+    roles: 'M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 10.99h7c-.53 4.12-3.28 7.79-7 8.94V12H5V6.3l7-3.11v8.8z',
+    fees: 'M20 4H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V6c0-1.11-.89-2-2-2zm0 14H4v-6h16v6zm0-10H4V6h16v2z',
+    attendance: 'M19 3h-1V1h-2v2H8V1H6v2H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V8h14v11zM9.5 17l-3.5-3.5 1.41-1.41L9.5 14.17l7.09-7.09L18 8.5 9.5 17z',
+    academic: 'M12 3L1 9l11 6 9-4.91V17h2V9L12 3zm0 13L5 12.18v3.82L12 20l7-4v-3.82L12 16z',
+    approvals: 'M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z',
+    students: 'M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z',
+    audit: 'M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z',
+    logout: 'M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z',
+    sun: 'M12 7c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5zM2 13h2c.55 0 1-.45 1-1s-.45-1-1-1H2c-.55 0-1 .45-1 1s.45 1 1 1zm18 0h2c.55 0 1-.45 1-1s-.45-1-1-1h-2c-.55 0-1 .45-1 1s.45 1 1 1zM11 2v2c0 .55.45 1 1 1s1-.45 1-1V2c0-.55-.45-1-1-1s-1 .45-1 1zm0 18v2c0 .55.45 1 1 1s1-.45 1-1v-2c0-.55-.45-1-1-1s-1 .45-1 1zM5.99 4.58a.996.996 0 0 0-1.41 0 .996.996 0 0 0 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0s.39-1.03 0-1.41L5.99 4.58zm12.37 12.37a.996.996 0 0 0-1.41 0 .996.996 0 0 0 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0a.996.996 0 0 0 0-1.41l-1.06-1.06zm1.06-10.96a.996.996 0 0 0 0-1.41.996.996 0 0 0-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06zM7.05 18.36a.996.996 0 0 0 0-1.41.996.996 0 0 0-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06z',
+    moon: 'M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z',
+    lock: 'M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z'
+  };
+
+  function makeSvgIcon(name, className) {
+    var svgNS = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'currentColor');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('class', className || 'w-5 h-5 shrink-0');
+    var path = document.createElementNS(svgNS, 'path');
+    path.setAttribute('d', ICONS[name] || ICONS.dashboard);
+    svg.appendChild(path);
+    return svg;
+  }
+
+  function registerServiceWorker() {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(function () {});
+    }
+  }
+
+  function getRenderedScheme() {
+    return document.documentElement.classList.contains('dark') ? 'dark' : 'light';
+  }
+
+  function applyColorScheme(target) {
+    var meta = document.querySelector('meta[name="color-scheme"]');
+    var systemDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    var systemScheme = systemDark ? 'dark' : 'light';
+
+    try {
+      if (target === systemScheme) {
+        localStorage.removeItem('vidyaos_color_scheme');
+        if (meta) meta.setAttribute('content', 'light dark');
+      } else {
+        localStorage.setItem('vidyaos_color_scheme', target);
+        if (meta) meta.setAttribute('content', target);
+      }
+    } catch (e) {}
+
+    document.documentElement.classList.toggle('dark', target === 'dark');
+    document.documentElement.classList.toggle('light', target !== 'dark');
+    updateThemeToggleIcons();
+  }
+
+  function updateThemeToggleIcons() {
+    var isDark = getRenderedScheme() === 'dark';
+    var btns = document.querySelectorAll('[data-theme-toggle]');
+    btns.forEach(function (btn) {
+      S.clearNode(btn);
+      btn.appendChild(makeSvgIcon(isDark ? 'moon' : 'sun', 'w-5 h-5'));
+      btn.setAttribute('aria-pressed', String(isDark));
+      btn.setAttribute('title', isDark ? 'Switch to Day Mode' : 'Switch to Night Mode');
+    });
+  }
+
+  function wireThemeToggles() {
+    updateThemeToggleIcons();
+    document.querySelectorAll('[data-theme-toggle]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var next = getRenderedScheme() === 'dark' ? 'light' : 'dark';
+        applyColorScheme(next);
+      });
+    });
+
+    window.addEventListener('storage', function (e) {
+      if (e.key === 'vidyaos_color_scheme') {
+        var systemDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var resolved = e.newValue === 'dark' || e.newValue === 'light'
+          ? e.newValue
+          : (systemDark ? 'dark' : 'light');
+        document.documentElement.classList.toggle('dark', resolved === 'dark');
+        document.documentElement.classList.toggle('light', resolved !== 'dark');
+        updateThemeToggleIcons();
+      }
+    });
+  }
+
+  var toastTimer = null;
+  function showToast(message, isError) {
+    var el = document.getElementById('vidyaToast');
+    if (!el) return;
+    S.clearNode(el);
+    var dot = S.el('span', 'w-2 h-2 rounded-full shrink-0 ' + (isError ? 'bg-rose-400' : 'bg-emerald-400'));
+    var txt = S.el('span', '', message);
+    el.appendChild(dot);
+    el.appendChild(txt);
+    el.classList.remove('hidden');
+    el.classList.add('flex');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () {
+      el.classList.add('hidden');
+      el.classList.remove('flex');
+    }, 3400);
+  }
+
+  async function api(url, opts) {
+    var options = Object.assign({ method: 'GET', credentials: 'same-origin' }, opts || {});
+    var headers = Object.assign({}, options.headers || {});
+    if (options.body && typeof options.body !== 'string') {
+      options.body = JSON.stringify(options.body);
+      headers['Content-Type'] = 'application/json';
+    }
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(String(options.method).toUpperCase())) {
+      if (sessionState.csrfToken) {
+        headers['X-CSRF-Token'] = sessionState.csrfToken;
+      }
+      if (!headers['Content-Type'] && options.body) {
+        headers['Content-Type'] = 'application/json';
+      }
+    }
+    options.headers = headers;
+
+    var res = await fetch(url, options);
+    var data = {};
+    try {
+      data = await res.json();
+    } catch (e) {}
+
+    if (res.status === 401 && !url.startsWith('/api/auth/')) {
+      global.location.href = '/login.html';
+      throw new Error(data.error || 'Session expired');
+    }
+    if (!res.ok) {
+      var err = new Error(data.error || 'Request failed');
+      err.status = res.status;
+      err.data = data;
+      throw err;
+    }
+    return data;
+  }
+
+  function getNavItemsForUser(user) {
+    if (!user) return [];
+    if (user.role === 'admin') {
+      return [
+        { id: 'dashboard', label: 'Dashboard', href: '/dashboard.html', icon: 'dashboard' },
+        { id: 'roles', label: 'Roles & Permissions', href: '/roles.html', icon: 'roles' },
+        { id: 'fees', label: 'Fees & Billing', href: '/fees.html', icon: 'fees' },
+        { id: 'attendance', label: 'Attendance Monitor', href: '/attendance.html', icon: 'attendance' },
+        { id: 'academic', label: 'Academic Matrix (Batch 2)', href: '#planned-academic', icon: 'academic', planned: true },
+        { id: 'approvals', label: 'Approval Queue (Batch 2)', href: '/dashboard.html#approvals-section', icon: 'approvals' },
+        { id: 'audit', label: 'Audit Logs (Batch 2)', href: '/dashboard.html#audit-section', icon: 'audit' }
+      ];
+    }
+    if (user.role === 'staff') {
+      var items = [];
+      if (user.permissions?.students?.view) {
+        items.push({ id: 'dashboard', label: 'Operations Dashboard', href: '/dashboard.html', icon: 'dashboard' });
+      }
+      if (user.permissions?.fees?.view) {
+        items.push({ id: 'fees', label: 'Fees & Billing', href: '/fees.html', icon: 'fees' });
+      }
+      if (user.permissions?.academic?.view) {
+        items.push({ id: 'academic', label: 'Academic Matrix (Batch 2)', href: '#planned-academic', icon: 'academic', planned: true });
+      }
+      if (user.permissions?.notices?.view) {
+        items.push({ id: 'notices', label: 'Notices (Batch 2)', href: '#planned-notices', icon: 'students', planned: true });
+      }
+      return items;
+    }
+    if (user.role === 'teacher') {
+      return [
+        { id: 'attendance', label: 'Mark Attendance', href: '/attendance.html', icon: 'attendance' },
+        { id: 'marks', label: 'Exam Marks (Batch 2)', href: '#planned-marks', icon: 'academic', planned: true },
+        { id: 'homework', label: 'Homework (Batch 2)', href: '#planned-homework', icon: 'students', planned: true }
+      ];
+    }
+    return [];
+  }
+
+  function renderSidebar(activePageId) {
+    var navEl = document.getElementById('sidebarNav');
+    var roleBadgeEl = document.getElementById('sidebarRoleBadge');
+    var schoolEl = document.getElementById('sidebarSchoolName');
+    var footerUserEl = document.getElementById('sidebarFooterInfo');
+    var user = sessionState.user;
+
+    if (schoolEl) schoolEl.textContent = sessionState.schoolName;
+    if (roleBadgeEl && user) {
+      var roleLabel = user.role === 'admin' ? 'Principal (Admin)' : (user.role === 'staff' ? 'Staff Counter' : 'Teacher Portal');
+      roleBadgeEl.textContent = roleLabel;
+    }
+    if (footerUserEl && user) {
+      footerUserEl.textContent = user.designation || user.empId;
+    }
+
+    if (!navEl) return;
+    S.clearNode(navEl);
+    var items = getNavItemsForUser(user);
+
+    items.forEach(function (item) {
+      var isActive = item.id === activePageId;
+      var a = S.el('a', 'flex items-center gap-3 py-2.5 rounded-lg text-sm transition-colors ' + (
+        isActive
+          ? 'text-white font-semibold border-l-4 border-primary-fixed pl-3 bg-white/15'
+          : 'text-indigo-200 pl-4 hover:bg-white/10 hover:text-white'
+      ));
+      a.href = item.href;
+      if (isActive) a.setAttribute('aria-current', 'page');
+      if (item.planned) {
+        a.addEventListener('click', function (e) {
+          e.preventDefault();
+          showToast(item.label + ' — UI scheduled in Batch 2 (API hook ready).');
+        });
+      }
+      a.appendChild(makeSvgIcon(item.icon, 'w-5 h-5 shrink-0'));
+      a.appendChild(S.el('span', 'truncate', item.label));
+      navEl.appendChild(a);
+    });
+  }
+
+  async function updateSyncStatusPill() {
+    var pill = document.getElementById('syncStatusPill');
+    var dot = document.getElementById('syncStatusDot');
+    var text = document.getElementById('syncStatusText');
+    if (!pill || !text) return;
+
+    var queue = await ODB.getQueue();
+    var count = queue.length;
+    var online = navigator.onLine;
+
+    if (!online) {
+      pill.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200 border border-amber-300/60';
+      if (dot) dot.className = 'w-2 h-2 rounded-full bg-amber-500 animate-pulse';
+      text.textContent = count > 0
+        ? 'Offline Mode · ' + count + ' Queued (Auto-Sync Ready)'
+        : 'Offline Mode · Cache Ready';
+    } else if (count > 0) {
+      pill.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200 border border-amber-300/60 cursor-pointer';
+      if (dot) dot.className = 'w-2 h-2 rounded-full bg-amber-500 animate-pulse';
+      text.textContent = 'Online · Syncing ' + count + ' Pending';
+    } else {
+      pill.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800';
+      if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+      text.textContent = 'Online · Synced';
+    }
+  }
+
+  async function flushOfflineQueue() {
+    if (!navigator.onLine || !sessionState.user) {
+      await updateSyncStatusPill();
+      return { synced: 0 };
+    }
+    var queue = await ODB.getQueue();
+    if (queue.length === 0) {
+      await updateSyncStatusPill();
+      return { synced: 0 };
+    }
+
+    var synced = 0;
+    var attItems = queue.filter(function (q) { return q.kind === 'attendance_save'; });
+    if (attItems.length > 0) {
+      try {
+        var res = await api('/api/attendance/sync-batch', {
+          method: 'POST',
+          body: {
+            items: attItems.map(function (q) {
+              return {
+                queueId: q.queueId,
+                classId: q.payload.classId,
+                date: q.payload.date,
+                deviceId: q.deviceId,
+                entries: q.payload.entries
+              };
+            })
+          }
+        });
+        for (const r of (res.results || [])) {
+          if (r.ok) {
+            await ODB.removeQueueItem(r.queueId);
+            synced += 1;
+          }
+        }
+      } catch (e) {}
+    }
+
+    var feeItems = queue.filter(function (q) { return q.kind === 'fee_collect'; });
+    for (const fq of feeItems) {
+      try {
+        await api('/api/fees/collect', {
+          method: 'POST',
+          body: fq.payload
+        });
+        await ODB.removeQueueItem(fq.queueId);
+        synced += 1;
+      } catch (e) {
+        if (e.status === 409) {
+          await ODB.removeQueueItem(fq.queueId);
+        }
+      }
+    }
+
+    await updateSyncStatusPill();
+    if (synced > 0) {
+      showToast('Synced ' + synced + ' offline item(s) to server.');
+      window.dispatchEvent(new CustomEvent('vidyaos:synced', { detail: { synced: synced } }));
+    }
+    return { synced: synced };
+  }
+
+  function wireHeaderControls() {
+    var user = sessionState.user;
+    var userBadgeName = document.getElementById('topUserName');
+    var userBadgeSub = document.getElementById('topUserSub');
+    var userInitials = document.getElementById('topUserInitials');
+    if (userBadgeName && user) userBadgeName.textContent = user.name;
+    if (userBadgeSub && user) userBadgeSub.textContent = (user.role === 'admin' ? 'Principal' : user.role === 'staff' ? 'Staff' : 'Teacher') + ' · ' + user.empId;
+    if (userInitials && user) {
+      var parts = user.name.trim().split(/\s+/);
+      userInitials.textContent = ((parts[0]?.[0] || '') + (parts[1]?.[0] || '')).toUpperCase() || 'U';
+    }
+
+    // Academic Year Selector (Switchable for Admin/Staff, Read-only badge for Teacher)
+    var aySelect = document.getElementById('topAcademicYearSelect');
+    var ayBadge = document.getElementById('topAcademicYearBadge');
+    if (aySelect && sessionState.academicYears.length) {
+      S.clearNode(aySelect);
+      sessionState.academicYears.forEach(function (y) {
+        var opt = S.el('option', '', 'AY ' + y.code);
+        opt.value = y.code;
+        if (y.code === sessionState.academicYear) opt.selected = true;
+        aySelect.appendChild(opt);
+      });
+      aySelect.addEventListener('change', async function () {
+        try {
+          await api('/api/auth/session-year', { method: 'POST', body: { academicYear: aySelect.value } });
+          sessionState.academicYear = aySelect.value;
+          global.location.reload();
+        } catch (err) {
+          showToast(err.message, true);
+          aySelect.value = sessionState.academicYear;
+        }
+      });
+    }
+    if (ayBadge) {
+      ayBadge.textContent = 'AY ' + sessionState.academicYear;
+    }
+
+    // Logout button
+    var logoutBtn = document.getElementById('logoutBtn');
+    if (logoutBtn) {
+      logoutBtn.addEventListener('click', async function () {
+        try {
+          await api('/api/auth/logout', { method: 'POST', body: {} });
+        } catch (e) {}
+        await ODB.clearCacheByPrefix('user_');
+        global.location.href = '/login.html';
+      });
+    }
+
+    // Mobile drawer toggle
+    var drawerBtn = document.getElementById('mobileMenuBtn');
+    var sidebar = document.getElementById('appSidebar');
+    var backdrop = document.getElementById('sidebarBackdrop');
+    function setDrawer(open) {
+      if (!sidebar || !backdrop) return;
+      sidebar.classList.toggle('-translate-x-full', !open);
+      backdrop.classList.toggle('hidden', !open);
+      if (drawerBtn) drawerBtn.setAttribute('aria-expanded', String(open));
+    }
+    if (drawerBtn && sidebar && backdrop) {
+      drawerBtn.addEventListener('click', function () {
+        var isClosed = sidebar.classList.contains('-translate-x-full');
+        setDrawer(isClosed);
+      });
+      backdrop.addEventListener('click', function () { setDrawer(false); });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') setDrawer(false);
+      });
+    }
+
+    // Global Search
+    var searchInput = document.getElementById('globalSearchInput');
+    var searchResults = document.getElementById('globalSearchResults');
+    if (searchInput && searchResults) {
+      var debounce = null;
+      searchInput.addEventListener('input', function () {
+        clearTimeout(debounce);
+        var q = searchInput.value.trim();
+        if (!q) {
+          searchResults.classList.add('hidden');
+          S.clearNode(searchResults);
+          return;
+        }
+        debounce = setTimeout(async function () {
+          try {
+            var res = await api('/api/search?q=' + encodeURIComponent(q));
+            S.clearNode(searchResults);
+            if (!res.results || res.results.length === 0) {
+              searchResults.appendChild(S.el('div', 'px-3 py-2 text-xs text-on-surface-variant', 'No matches found'));
+            } else {
+              res.results.forEach(function (item) {
+                var a = S.el('a', 'block px-3 py-2 hover:bg-surface-container-low dark:hover:bg-white/10 transition-colors');
+                a.href = S.sanitizeUrl(item.url) || '#';
+                a.appendChild(S.el('div', 'text-xs font-semibold text-on-surface dark:text-white', item.label));
+                a.appendChild(S.el('div', 'text-[11px] text-on-surface-variant dark:text-inverse-on-surface', item.type + ' · ' + item.meta));
+                searchResults.appendChild(a);
+              });
+            }
+            searchResults.classList.remove('hidden');
+          } catch (e) {}
+        }, 220);
+      });
+      document.addEventListener('click', function (e) {
+        if (!searchResults.contains(e.target) && e.target !== searchInput) {
+          searchResults.classList.add('hidden');
+        }
+      });
+    }
+
+    // Sync pill click
+    var syncPill = document.getElementById('syncStatusPill');
+    if (syncPill) {
+      syncPill.addEventListener('click', function () { flushOfflineQueue(); });
+    }
+    window.addEventListener('online', function () { flushOfflineQueue(); });
+    window.addEventListener('offline', function () { updateSyncStatusPill(); });
+    updateSyncStatusPill();
+  }
+
+  async function initProtectedPage(activePageId, allowedRoles) {
+    registerServiceWorker();
+    wireThemeToggles();
+
+    var status = null;
+    try {
+      status = await api('/api/auth/status');
+      if (status.authenticated) {
+        await ODB.setCache('last_auth_status', {
+          user: status.user,
+          academicYear: status.academicYear,
+          schoolName: status.schoolName,
+          affiliation: status.affiliation,
+          academicYears: status.academicYears
+        });
+      }
+    } catch (e) {
+      if (!navigator.onLine) {
+        var cachedStatus = await ODB.getCache('last_auth_status');
+        if (cachedStatus && cachedStatus.user) {
+          status = Object.assign({ authenticated: true, csrfToken: '' }, cachedStatus);
+        }
+      }
+    }
+
+    if (!status || !status.authenticated) {
+      global.location.href = '/login.html';
+      return null;
+    }
+
+    if (allowedRoles && !allowedRoles.includes(status.user.role)) {
+      global.location.href = status.landingUrl || '/login.html';
+      return null;
+    }
+
+    sessionState.csrfToken = status.csrfToken || '';
+    sessionState.user = status.user;
+    sessionState.academicYear = status.academicYear || '2026-27';
+    sessionState.schoolName = status.schoolName || 'St. Xavier Public School';
+    sessionState.affiliation = status.affiliation || 'CBSE · Affiliation';
+    sessionState.academicYears = status.academicYears || [];
+
+    renderSidebar(activePageId);
+    wireHeaderControls();
+    if (navigator.onLine) {
+      flushOfflineQueue();
+    }
+    return sessionState;
+  }
+
+  global.VidyaApp = {
+    state: sessionState,
+    api: api,
+    showToast: showToast,
+    wireThemeToggles: wireThemeToggles,
+    registerServiceWorker: registerServiceWorker,
+    initProtectedPage: initProtectedPage,
+    updateSyncStatusPill: updateSyncStatusPill,
+    flushOfflineQueue: flushOfflineQueue,
+    makeSvgIcon: makeSvgIcon
+  };
+})(window);

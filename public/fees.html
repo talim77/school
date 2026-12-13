@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html class="light" lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>VidyaOS — Staff Fee Collection Counter | St. Xavier Public School</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="/icons/vidyaos-crest.svg">
+  <script src="/js/theme-init.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body class="bg-background dark:bg-inverse-surface text-on-background dark:text-slate-100 min-h-screen font-body antialiased">
+
+  <div id="sidebarBackdrop" class="fixed inset-0 bg-black/50 z-30 hidden lg:hidden"></div>
+
+  <aside id="appSidebar" class="fixed left-0 top-0 w-60 h-screen flex flex-col justify-between py-4 px-3 z-40 bg-on-primary-fixed dark:bg-slate-950 border-r border-outline-variant/30 dark:border-slate-800 shadow-md -translate-x-full lg:translate-x-0 transition-transform duration-200">
+    <div class="flex flex-col gap-5 overflow-y-auto pr-1">
+      <div class="flex items-center gap-3 px-2 pt-1">
+        <img src="/icons/vidyaos-crest.svg" alt="School Crest" class="w-10 h-10 rounded-lg bg-white p-0.5 shrink-0">
+        <div class="min-w-0">
+          <h2 id="sidebarSchoolName" class="text-sm font-bold font-headline text-white leading-tight truncate">St. Xavier Public School</h2>
+          <span id="sidebarRoleBadge" class="inline-flex items-center mt-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-white/15 text-indigo-100">Staff Counter</span>
+        </div>
+      </div>
+      <nav id="sidebarNav" aria-label="Staff Navigation" class="flex flex-col gap-1"></nav>
+    </div>
+    <div class="px-2 pt-3 border-t border-white/10 text-xs text-indigo-200">
+      <div id="sidebarFooterInfo" class="font-semibold text-white truncate">Counter Active</div>
+      <div>Immutable Receipts Enabled</div>
+    </div>
+  </aside>
+
+  <div class="lg:pl-60 flex flex-col min-h-screen">
+    <header class="sticky top-0 z-20 h-16 w-full bg-white dark:bg-slate-900 border-b border-outline-variant/30 dark:border-slate-800 shadow-sm flex items-center justify-between gap-3 px-4 sm:px-6">
+      <div class="flex items-center gap-3 flex-1 min-w-0">
+        <button id="mobileMenuBtn" type="button" aria-label="Open navigation menu" aria-expanded="false" aria-controls="appSidebar" class="lg:hidden p-2 rounded-lg text-on-surface-variant dark:text-slate-300 hover:bg-surface-container-low dark:hover:bg-slate-800">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 6h18v2H3V6zm0 5h18v2H3v-2zm0 5h18v2H3v-2z"/></svg>
+        </button>
+        <span class="text-xl font-bold font-headline tracking-tight text-primary dark:text-primary-fixed shrink-0">VidyaOS</span>
+      </div>
+
+      <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+        <select id="topAcademicYearSelect" aria-label="Academic Year" class="bg-surface-container-low dark:bg-slate-950 text-on-surface dark:text-white text-xs font-semibold rounded-lg border border-outline-variant/40 dark:border-slate-700 py-1.5 pl-2.5 pr-7"></select>
+        <button id="syncStatusPill" type="button" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium">
+          <span id="syncStatusDot" class="w-2 h-2 rounded-full"></span>
+          <span id="syncStatusText">Online · Synced</span>
+        </button>
+        <button type="button" data-theme-toggle aria-label="Toggle Day/Night Mode" aria-pressed="false" class="p-2 rounded-lg text-on-surface-variant dark:text-slate-300 hover:bg-surface-container-low dark:hover:bg-slate-800"></button>
+        <div class="hidden sm:flex items-center gap-2 pl-2 border-l border-outline-variant/40 dark:border-slate-700">
+          <div id="topUserInitials" class="w-8 h-8 rounded-full bg-primary text-white text-xs font-bold flex items-center justify-center">ST</div>
+          <div class="leading-tight">
+            <div id="topUserName" class="text-xs font-semibold text-on-surface dark:text-white">Staff</div>
+            <div id="topUserSub" class="text-[11px] text-on-surface-variant dark:text-slate-400">Counter</div>
+          </div>
+        </div>
+        <button id="logoutBtn" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-error dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-error/20">Sign Out</button>
+      </div>
+    </header>
+
+    <main class="flex-1 p-4 sm:p-6 space-y-6 max-w-[1440px] w-full mx-auto">
+      <!-- 1. Student Lookup & Summary Strip -->
+      <section class="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-outline-variant/30 dark:border-slate-800 p-5 space-y-4" aria-label="Student Lookup">
+        <search class="relative">
+          <label for="studentLookupInput" class="visually-hidden">Search student by Admission Number, Name, or Father Phone</label>
+          <input id="studentLookupInput" type="search" autocomplete="off" placeholder="Search by Admission No., Student Name, or Father Phone (e.g. 2024-0814)..." class="w-full px-4 py-3 rounded-lg bg-surface-container-low dark:bg-slate-950 text-on-surface dark:text-white text-sm border border-outline-variant/50 dark:border-slate-700">
+          <div id="studentSearchDropdown" class="hidden absolute left-0 right-0 mt-1 rounded-lg bg-white dark:bg-slate-900 border border-outline-variant/50 dark:border-slate-700 shadow-lg divide-y divide-outline-variant/20 z-30 max-h-60 overflow-y-auto"></div>
+        </search>
+
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 px-3.5 py-3 rounded-lg bg-surface-container-low dark:bg-slate-950/70 border border-outline-variant/30 dark:border-slate-800">
+          <div class="flex items-center gap-3 flex-wrap">
+            <div id="stuAvatar" class="w-9 h-9 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center font-headline font-bold text-sm shrink-0">AP</div>
+            <p id="stuSummaryText" class="text-sm font-medium text-on-surface dark:text-slate-100">Loading student ledger...</p>
+          </div>
+          <button id="viewLedgerBtn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 text-primary dark:text-primary-fixed text-xs font-semibold border border-outline-variant/60 dark:border-slate-700 hover:bg-secondary-container transition-colors shrink-0">
+            View Full Ledger
+          </button>
+        </div>
+      </section>
+
+      <!-- 2. Split 60/40 Workspace -->
+      <section class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- Left 60%: Fee Heads & Pending Dues Ledger -->
+        <div class="lg:col-span-7 bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-outline-variant/30 dark:border-slate-800 overflow-hidden">
+          <div class="px-6 py-4 flex items-center justify-between bg-surface-container-low/60 dark:bg-slate-950/50 border-b border-outline-variant/30 dark:border-slate-800">
+            <div>
+              <h1 class="text-base font-bold font-headline text-on-surface dark:text-white">Fee Heads &amp; Pending Dues Ledger</h1>
+              <p class="text-xs text-on-surface-variant dark:text-slate-400 mt-0.5">Select pending installments to include in this receipt</p>
+            </div>
+            <span id="pendingCountPill" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-primary-container text-on-primary-container">0 Pending</span>
+          </div>
+
+          <div tabindex="0" role="region" aria-label="Student Fee Items Table" class="table-scroll-region">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant dark:text-slate-400 bg-surface-container-low/40 dark:bg-slate-950/30 border-b border-outline-variant/30 dark:border-slate-800">
+                  <th class="py-3 pl-6 pr-2 w-10">
+                    <input id="selectAllFees" type="checkbox" aria-label="Select all pending fee items" class="rounded border-outline-variant text-primary focus:ring-primary">
+                  </th>
+                  <th class="py-3 px-3">Fee Head</th>
+                  <th class="py-3 px-3">Due Date</th>
+                  <th class="py-3 px-3">Status</th>
+                  <th class="py-3 pl-3 pr-6 text-right">Due Amount</th>
+                </tr>
+              </thead>
+              <tbody id="feeItemsBody" class="divide-y divide-outline-variant/30 dark:divide-slate-800 text-sm"></tbody>
+            </table>
+          </div>
+
+          <div class="px-6 py-3.5 bg-surface-container-low/50 dark:bg-slate-950/40 border-t border-outline-variant/30 dark:border-slate-800 flex items-center justify-between flex-wrap gap-2">
+            <button id="openDiscountModalBtn" type="button" class="text-xs font-semibold text-primary dark:text-primary-fixed hover:underline">
+              % Request Principal Discount
+            </button>
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-surface-container-high dark:bg-slate-800 text-on-surface-variant dark:text-slate-300">
+              Requires Principal Approval
+            </span>
+          </div>
+        </div>
+
+        <!-- Right 40%: Collect Payment & Generate Receipt -->
+        <form id="collectPaymentForm" class="lg:col-span-5 bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-outline-variant/30 dark:border-slate-800 p-6 space-y-5">
+          <div>
+            <h2 class="text-base font-bold font-headline text-on-surface dark:text-white">Collect Payment &amp; Generate Receipt</h2>
+            <p class="text-xs text-on-surface-variant dark:text-slate-400 mt-0.5">Verify amount and payment mode before issuing</p>
+          </div>
+
+          <div class="p-4 rounded-xl bg-surface-container-low dark:bg-slate-950 flex items-center justify-between border border-outline-variant/30 dark:border-slate-800">
+            <span class="text-xs font-semibold text-on-surface-variant dark:text-slate-400">Selected Total</span>
+            <span id="selectedTotalDisplay" class="text-3xl font-extrabold font-headline text-primary dark:text-primary-fixed tracking-tight tabular-nums">₹0</span>
+          </div>
+
+          <div class="space-y-1.5">
+            <label for="partialPaymentInput" class="block text-xs font-semibold text-on-surface dark:text-slate-200">Partial Payment (Optional)</label>
+            <div class="relative">
+              <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-on-surface-variant">₹</span>
+              <input id="partialPaymentInput" type="number" min="1" step="1" placeholder="Leave blank for full selected total" class="w-full pl-8 pr-4 py-2.5 rounded-lg bg-surface-container-low dark:bg-slate-950 text-sm text-on-surface dark:text-white border border-outline-variant/50 dark:border-slate-700">
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <span class="block text-xs font-semibold text-on-surface dark:text-slate-200">Payment Mode</span>
+            <div id="paymentModes" class="grid grid-cols-2 sm:grid-cols-4 gap-2" role="group" aria-label="Payment Mode">
+              <button type="button" data-mode="Cash" aria-pressed="false" class="mode-pill px-3 py-2 rounded-lg text-xs font-semibold bg-surface-container-low dark:bg-slate-800 text-on-surface-variant dark:text-slate-300">Cash</button>
+              <button type="button" data-mode="UPI" aria-pressed="true" class="mode-pill px-3 py-2 rounded-lg text-xs font-semibold bg-primary text-white shadow-sm">UPI</button>
+              <button type="button" data-mode="Card" aria-pressed="false" class="mode-pill px-3 py-2 rounded-lg text-xs font-semibold bg-surface-container-low dark:bg-slate-800 text-on-surface-variant dark:text-slate-300">Card</button>
+              <button type="button" data-mode="Bank Transfer" aria-pressed="false" class="mode-pill px-3 py-2 rounded-lg text-xs font-semibold bg-surface-container-low dark:bg-slate-800 text-on-surface-variant dark:text-slate-300">Bank Transfer</button>
+            </div>
+          </div>
+
+          <div class="space-y-1.5">
+            <label for="txnRefInput" class="block text-xs font-semibold text-on-surface dark:text-slate-200">Reference / Transaction ID</label>
+            <input id="txnRefInput" type="text" maxlength="80" placeholder="e.g. UPI/432891029384" class="w-full px-3.5 py-2.5 rounded-lg bg-surface-container-low dark:bg-slate-950 text-sm text-on-surface dark:text-white border border-outline-variant/50 dark:border-slate-700">
+          </div>
+
+          <div class="flex items-start gap-2.5 p-3 rounded-lg bg-secondary-container/60 dark:bg-slate-800 text-on-secondary-container dark:text-slate-200 text-xs">
+            <span>Receipt <strong id="nextReceiptPreview" class="font-semibold">#REC-2026-4412</strong> is immutable and cannot be deleted once issued.</span>
+          </div>
+
+          <button id="collectSubmitBtn" type="submit" class="w-full py-3 px-4 rounded-lg bg-primary hover:bg-primary-dim text-white font-semibold text-sm shadow-sm transition-colors">
+            Collect ₹0 &amp; Print Receipt
+          </button>
+        </form>
+      </section>
+
+      <!-- 3. Recent Receipts Issued -->
+      <section class="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-outline-variant/30 dark:border-slate-800 overflow-hidden">
+        <div class="px-6 py-4 flex items-center justify-between bg-surface-container-low/60 dark:bg-slate-950/50 border-b border-outline-variant/30 dark:border-slate-800">
+          <h2 class="text-sm font-bold font-headline text-on-surface dark:text-white">Recent Receipts Issued</h2>
+          <span id="receiptsDateLabel" class="text-xs text-on-surface-variant dark:text-slate-400">Today</span>
+        </div>
+
+        <div tabindex="0" role="region" aria-label="Recent Fee Receipts Table" class="table-scroll-region">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant dark:text-slate-400 bg-surface-container-low/40 dark:bg-slate-950/30 border-b border-outline-variant/30 dark:border-slate-800">
+                <th class="py-2.5 pl-6 pr-3">Receipt #</th>
+                <th class="py-2.5 px-3">Student</th>
+                <th class="py-2.5 px-3">Amount</th>
+                <th class="py-2.5 px-3">Mode</th>
+                <th class="py-2.5 px-3">Issued At</th>
+                <th class="py-2.5 pl-3 pr-6 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="recentReceiptsBody" class="divide-y divide-outline-variant/30 dark:divide-slate-800 text-sm"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Full Ledger Modal -->
+  <dialog id="fullLedgerDialog" closedby="any" class="rounded-xl p-6 max-w-2xl w-full bg-white dark:bg-slate-900 text-on-surface dark:text-white border border-outline-variant/50 dark:border-slate-700 shadow-xl">
+    <div class="flex items-center justify-between border-b border-outline-variant/30 dark:border-slate-800 pb-3 mb-4">
+      <h3 id="ledgerModalTitle" class="text-base font-bold font-headline">Full Student Fee Ledger</h3>
+      <button id="closeLedgerBtn" type="button" aria-label="Close" class="px-2 py-1 text-sm">&times;</button>
+    </div>
+    <div id="ledgerModalBody" class="space-y-3 max-h-[65vh] overflow-y-auto text-sm"></div>
+  </dialog>
+
+  <!-- Request Principal Discount Modal -->
+  <dialog id="discountDialog" closedby="any" class="rounded-xl p-6 max-w-md w-full bg-white dark:bg-slate-900 text-on-surface dark:text-white border border-outline-variant/50 dark:border-slate-700 shadow-xl">
+    <form id="discountForm" class="space-y-4">
+      <div class="flex items-center justify-between border-b border-outline-variant/30 dark:border-slate-800 pb-3">
+        <h3 class="text-base font-bold font-headline">Request Principal Fee Discount</h3>
+        <button id="closeDiscountBtn" type="button" aria-label="Close" class="px-2 py-1 text-sm">&times;</button>
+      </div>
+      <p class="text-xs text-on-surface-variant dark:text-slate-400">Discounts cannot be applied directly at the staff counter; this submits a request to the Principal Approval Queue.</p>
+      <div>
+        <label for="discountAmount" class="block text-xs font-semibold uppercase mb-1">Requested Discount (₹)</label>
+        <input id="discountAmount" type="number" min="1" step="1" required placeholder="e.g. 2500" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+      </div>
+      <div>
+        <label for="discountReason" class="block text-xs font-semibold uppercase mb-1">Justification / Quota</label>
+        <input id="discountReason" type="text" required maxlength="160" placeholder="e.g. Sibling Quota / Merit Concession" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+      </div>
+      <div class="flex justify-end gap-2">
+        <button id="cancelDiscountBtn" type="button" class="px-4 py-2 rounded-lg border border-outline-variant dark:border-slate-700 text-xs font-semibold">Cancel</button>
+        <button type="submit" class="px-4 py-2 rounded-lg bg-primary text-white text-xs font-semibold">Submit to Principal</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Printable Receipt Preview Modal -->
+  <dialog id="receiptDialog" closedby="any" class="rounded-xl p-6 max-w-md w-full bg-white text-slate-900 border border-slate-300 shadow-xl">
+    <div id="receiptPrintBody" class="space-y-3 text-sm"></div>
+    <div class="flex justify-end gap-2 mt-5 no-print">
+      <button id="closeReceiptBtn" type="button" class="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold">Close</button>
+      <button id="printReceiptBtn" type="button" class="px-4 py-2 rounded-lg bg-primary text-white text-xs font-semibold">Print Receipt</button>
+    </div>
+  </dialog>
+
+  <div id="vidyaToast" role="status" aria-live="polite" class="fixed bottom-5 right-5 z-50 hidden items-center gap-2.5 px-4 py-3 rounded-xl bg-slate-900 text-white text-sm font-medium shadow-lg border border-slate-700"></div>
+
+  <script src="/js/security.js"></script>
+  <script src="/js/offline-db.js"></script>
+  <script src="/js/app-shell.js"></script>
+  <script src="/js/fees.js"></script>
+</body>
+</html>

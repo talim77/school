@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html class="light" lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>St. Xavier Public School — VidyaOS Login</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="/icons/vidyaos-crest.svg">
+  <script src="/js/theme-init.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body class="font-body antialiased bg-background text-on-background dark:bg-inverse-surface dark:text-slate-100 min-h-screen flex">
+  <div class="w-full min-h-screen grid grid-cols-1 lg:grid-cols-12">
+
+    <!-- Left Panel: Deep Indigo Gradient -->
+    <section class="lg:col-span-5 relative overflow-hidden bg-gradient-to-br from-[#3730A3] via-[#312E81] to-[#1E1B4B] text-white p-8 sm:p-10 lg:p-14 flex flex-col justify-between" aria-label="School Information">
+      <div class="relative z-10 flex items-center gap-4">
+        <div class="w-12 h-12 rounded-lg bg-white/15 border border-white/20 flex items-center justify-center shadow-sm shrink-0">
+          <img src="/icons/vidyaos-crest.svg" alt="School Crest" class="w-9 h-9 rounded">
+        </div>
+        <div>
+          <span class="text-xs font-semibold uppercase tracking-widest text-indigo-200 block">VidyaOS Workspace</span>
+          <h1 id="schoolTitleLeft" class="text-xl font-bold font-headline tracking-tight text-white">St. Xavier Public School</h1>
+        </div>
+      </div>
+
+      <div class="relative z-10 my-10 lg:my-0">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-xs font-medium text-indigo-100 mb-6">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+          <span>Academic ERP • Session 2026–27</span>
+        </div>
+        <h2 class="text-3xl lg:text-4xl font-bold font-headline leading-tight tracking-tight text-white mb-4">
+          Unified School Operations — Online &amp; Offline Ready
+        </h2>
+        <p class="text-indigo-200 text-sm lg:text-base leading-relaxed max-w-md">
+          Manage attendance, fee ledgers, timetables, and student records seamlessly across campus—even during intermittent connectivity.
+        </p>
+
+        <div class="mt-8 space-y-3">
+          <p class="text-xs font-semibold uppercase tracking-wider text-indigo-300">Authorized Role Access</p>
+          <div class="flex flex-wrap gap-2.5">
+            <div class="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-white/10 border border-white/15">
+              <span class="text-sm font-medium text-white">Principal (Admin)</span>
+            </div>
+            <div class="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-white/10 border border-white/15">
+              <span class="text-sm font-medium text-white">Staff</span>
+            </div>
+            <div class="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-white/10 border border-white/15">
+              <span class="text-sm font-medium text-white">Teachers</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="relative z-10 flex items-center justify-between text-xs text-indigo-300 border-t border-white/10 pt-6">
+        <span>&copy; 2026 St. Xavier Public School</span>
+        <span>Powered by VidyaOS</span>
+      </div>
+    </section>
+
+    <!-- Right Panel: Auth Card -->
+    <main class="lg:col-span-7 bg-slate-50 dark:bg-inverse-surface flex flex-col justify-between p-6 sm:p-10 lg:p-14">
+      <div class="flex items-center justify-end gap-3">
+        <div id="loginOfflinePill" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-200 text-xs font-semibold">
+          <span id="loginOfflineDot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          <span id="loginOfflineText">Offline Cache Ready</span>
+        </div>
+        <button type="button" data-theme-toggle aria-label="Toggle Day/Night Mode" aria-pressed="false" class="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-200 hover:text-primary dark:hover:text-primary-fixed transition-colors shadow-sm"></button>
+      </div>
+
+      <div class="w-full max-w-md mx-auto my-auto py-8">
+        <div class="bg-white dark:bg-slate-900/90 rounded-xl border border-slate-200/80 dark:border-slate-700/70 shadow-sm p-7 sm:p-9">
+
+          <!-- Mode Tabs (hidden during first-run setup) -->
+          <div id="authModeTabs" class="grid grid-cols-2 gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800 mb-6" role="tablist" aria-label="Authentication Mode">
+            <button id="tabSignIn" type="button" role="tab" aria-selected="true" class="py-2 px-3 rounded-md text-xs font-semibold bg-white dark:bg-slate-900 text-primary dark:text-primary-fixed shadow-sm">
+              Sign In
+            </button>
+            <button id="tabActivate" type="button" role="tab" aria-selected="false" class="py-2 px-3 rounded-md text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white">
+              Activate Account
+            </button>
+          </div>
+
+          <!-- Shared Alert Region -->
+          <div id="authAlert" role="alert" aria-live="polite" class="hidden mb-5 p-3 rounded-lg text-xs font-medium border"></div>
+
+          <!-- Panel 1: First-Time Principal Setup (Shown only when 0 Principals exist) -->
+          <form id="setupForm" class="hidden space-y-4" method="POST" action="/api/auth/setup" aria-labelledby="setupHeading">
+            <div>
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-primary dark:bg-indigo-950 dark:text-primary-fixed mb-2">First-Time Workspace Setup</span>
+              <h3 id="setupHeading" class="text-xl font-bold font-headline text-slate-900 dark:text-white">Create Principal (Admin) Account</h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Zero default passwords are stored in source code. Set your private administrator credentials to initialize VidyaOS.</p>
+            </div>
+
+            <div>
+              <label for="setupSchoolName" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">School Name</label>
+              <input id="setupSchoolName" name="schoolName" type="text" required maxlength="100" value="St. Xavier Public School" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white">
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="setupName" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">Principal Name</label>
+                <input id="setupName" name="name" type="text" required autocomplete="name" maxlength="80" placeholder="Dr. Rajeshwari Iyer" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white">
+              </div>
+              <div>
+                <label for="setupEmpId" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">Employee ID</label>
+                <input id="setupEmpId" name="empId" type="text" required autocapitalize="characters" autocorrect="off" spellcheck="false" pattern="[A-Za-z0-9-]{3,24}" placeholder="EMP-1001" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white">
+              </div>
+            </div>
+
+            <div>
+              <label for="setupEmail" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">Official Email</label>
+              <input id="setupEmail" name="email" type="email" required autocomplete="username" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="principal@stxavier.edu.in" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white">
+            </div>
+
+            <div>
+              <label for="setupPassword" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">Admin Password (min 8 characters)</label>
+              <input id="setupPassword" name="password" type="password" required minlength="8" maxlength="128" autocomplete="new-password" placeholder="Create strong password" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white">
+            </div>
+
+            <button id="setupSubmitBtn" type="submit" class="w-full rounded-lg bg-[#3730A3] hover:bg-[#312E81] text-white font-semibold text-sm py-3 px-4 shadow-sm transition-colors">
+              Initialize School Workspace &rarr;
+            </button>
+          </form>
+
+          <!-- Panel 2: Sign In Form -->
+          <form id="loginForm" class="space-y-5" method="POST" action="/api/auth/login" aria-labelledby="loginHeading">
+            <div>
+              <h3 id="loginHeading" class="text-2xl font-bold font-headline text-slate-900 dark:text-white tracking-tight">Sign in to your account</h3>
+              <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">Enter your school credentials to access the workspace.</p>
+            </div>
+
+            <div>
+              <label for="academicSession" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">Academic Session</label>
+              <select id="academicSession" name="academicYear" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950 px-3.5 py-2.5 text-sm font-medium text-slate-900 dark:text-white">
+                <option value="2026-27" selected>2026–27 (Active)</option>
+                <option value="2025-26">2025–26 (Archived)</option>
+                <option value="2024-25">2024–25 (Archived)</option>
+              </select>
+            </div>
+
+            <div>
+              <label for="loginIdentifier" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">Email or Employee ID</label>
+              <input id="loginIdentifier" name="identifier" type="text" required autocomplete="username" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="next" placeholder="e.g. principal@stxavier.edu.in or EMP-104" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white">
+            </div>
+
+            <div>
+              <label for="loginPassword" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">Password</label>
+              <div class="relative">
+                <input id="loginPassword" name="password" type="password" required autocomplete="current-password" enterkeyhint="done" placeholder="••••••••••••" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 pl-3.5 pr-20 py-2.5 text-sm text-slate-900 dark:text-white">
+                <button id="togglePasswordBtn" type="button" aria-pressed="false" aria-label="Show password" class="absolute inset-y-0 right-0 px-3 text-xs font-semibold text-slate-500 hover:text-primary dark:text-slate-400 dark:hover:text-primary-fixed">
+                  Show
+                </button>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between pt-1">
+              <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                <input id="rememberDevice" name="rememberDevice" type="checkbox" class="w-4 h-4 rounded border-slate-300 text-primary focus:ring-primary/30">
+                <span class="text-sm text-slate-600 dark:text-slate-300">Remember This Device</span>
+              </label>
+              <button id="forgotBtn" type="button" class="text-sm font-semibold text-primary dark:text-primary-fixed hover:underline">
+                Forgot Password?
+              </button>
+            </div>
+
+            <button id="loginSubmitBtn" type="submit" class="w-full rounded-lg bg-[#3730A3] hover:bg-[#312E81] text-white font-semibold text-sm py-3 px-4 shadow-sm transition-colors">
+              Sign In to Workspace &rarr;
+            </button>
+          </form>
+
+          <!-- Panel 3: Staff / Teacher First-Time Account Activation -->
+          <form id="activateForm" class="hidden space-y-4" method="POST" action="/api/auth/activate" aria-labelledby="activateHeading">
+            <div>
+              <h3 id="activateHeading" class="text-xl font-bold font-headline text-slate-900 dark:text-white">Activate Staff / Teacher Account</h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Enter your Employee ID (e.g. EMP-104) and the one-time invite code issued by your Principal.</p>
+            </div>
+
+            <div>
+              <label for="actIdentifier" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">Email or Employee ID</label>
+              <input id="actIdentifier" name="identifier" type="text" required autocomplete="username" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="EMP-104" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white">
+            </div>
+
+            <div>
+              <label for="actInviteCode" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">One-Time Invite Code</label>
+              <input id="actInviteCode" name="inviteCode" type="text" required autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="XXXX-XXXX" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-sm font-mono text-slate-900 dark:text-white">
+            </div>
+
+            <div>
+              <label for="actPassword" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">Set Personal Password (min 8 chars)</label>
+              <input id="actPassword" name="newPassword" type="password" required minlength="8" maxlength="128" autocomplete="new-password" placeholder="Choose your private password" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white">
+            </div>
+
+            <button id="activateSubmitBtn" type="submit" class="w-full rounded-lg bg-[#3730A3] hover:bg-[#312E81] text-white font-semibold text-sm py-3 px-4 shadow-sm transition-colors">
+              Activate &amp; Sign In &rarr;
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <div class="text-center text-xs text-slate-500 dark:text-slate-400">
+        Need access? Contact your school Principal / IT administrator for an onboarding code.
+      </div>
+    </main>
+  </div>
+
+  <!-- Forgot Password Dialog -->
+  <dialog id="forgotDialog" closedby="any" class="rounded-xl p-6 max-w-sm w-full bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 shadow-xl">
+    <h3 class="text-base font-bold font-headline mb-2">Password Reset Policy</h3>
+    <p class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-4">
+      For security, Staff and Teacher passwords cannot be viewed or reset publicly. Ask the <strong>Principal (Admin)</strong> to open <em>Roles &amp; Permissions</em> and generate a fresh one-time activation code for your Employee ID, then use the <strong>Activate Account</strong> tab.
+    </p>
+    <div class="flex justify-end">
+      <button id="closeForgotBtn" type="button" class="px-4 py-2 rounded-lg bg-primary text-white text-xs font-semibold">Got it</button>
+    </div>
+  </dialog>
+
+  <script src="/js/security.js"></script>
+  <script src="/js/offline-db.js"></script>
+  <script src="/js/app-shell.js"></script>
+  <script src="/js/login.js"></script>
+</body>
+</html>
