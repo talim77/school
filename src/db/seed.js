@@ -226,6 +226,98 @@ function seedIfEmpty(db) {
     insertAudit.run('aud_2', 'EMP-115', 'Vikram Joshi', 'teacher', 'ATTENDANCE_UNLOCK_REQ', 'Class 9-A', 'Requested unlock for past date', todayStr);
     insertAudit.run('aud_3', 'EMP-104', 'Anita Verma', 'staff', 'STUDENT_ADMISSION', 'Adm #2026-0501', 'Pranav Yadav enrolled in Class 5-A', todayStr);
 
+    // Seed Session Allocations (Session 1 & Session 2 sample matrix — leaves EMP-108 & EMP-115 free in Session 2 & 3 for tests)
+    const insertAlloc = db.prepare(`
+      INSERT INTO session_allocations (id, academic_year, day_of_week, session_number, class_id, subject_id, teacher_emp_id, updated_at)
+      VALUES (?, '2026-27', 'MON-SAT', ?, ?, ?, ?, ?)
+    `);
+    insertAlloc.run('alc_seed_1', 1, 'cls_8a', 'sub_math', 'EMP-108', nowIso);
+    insertAlloc.run('alc_seed_2', 1, 'cls_9a', 'sub_sci', 'EMP-115', nowIso);
+    insertAlloc.run('alc_seed_3', 2, 'cls_4c', 'sub_eng', 'EMP-119', nowIso);
+
+    // Seed Batch 2 Circulars & Notices
+    const insertNotice = db.prepare(`
+      INSERT INTO notices (
+        id, academic_year, title, body, category, priority, audience, audience_json,
+        attachment, published_by, published_by_emp_id, published_by_role, is_pinned, is_archived, view_count, created_at
+      ) VALUES (?, '2026-27', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+    `);
+    insertNotice.run(
+      'ntc_1',
+      'Pre-Board Practical Invigilation Duty Roster',
+      'All senior secondary science and computer faculty must report to the Examination Cell by 08:15 AM on 16/12/2026 for lab sealing and external examiner briefing.',
+      'Urgent Alert', 'Urgent Pin', 'teachers', JSON.stringify(['All Teachers']),
+      'Practical_Duty_Roster_2026.pdf', 'Anita Verma', 'EMP-104', 'staff', 1, 32, todayStr
+    );
+    insertNotice.run(
+      'ntc_2',
+      'Term-II Assessment Question Paper Submission',
+      'Subject coordinators for Classes VI–X are requested to submit moderated Term-II question papers in sealed envelopes to the Academic Coordinator before 18/12/2026.',
+      'Exam Schedule', 'Normal', 'teachers', JSON.stringify(['All Teachers']),
+      '', 'Anita Verma', 'EMP-104', 'staff', 0, 29, '12/12/2026'
+    );
+    insertNotice.run(
+      'ntc_3',
+      'Winter Break Office & Maintenance Schedule',
+      'The administrative office will operate from 09:30 AM to 01:30 PM during the winter recess (24/12/2026 to 02/01/2027). Estate & transport staff will follow rotational shifts.',
+      'Holiday', 'Normal', 'staff', JSON.stringify(['Office Staff']),
+      '', 'Anita Verma', 'EMP-104', 'staff', 0, 12, '10/12/2026'
+    );
+    insertNotice.run(
+      'ntc_4',
+      'Q3 Tuition & Transport Fee Due Date Notice',
+      'Parents of Class 8-A are reminded that the Q3 fee installment is due by 15/12/2026. Online UPI and counter receipts are processed daily.',
+      'Fee Reminder', 'Normal', 'parents', JSON.stringify(['Class 8-A Parents']),
+      '', 'Anita Verma', 'EMP-104', 'staff', 0, 38, '08/12/2026'
+    );
+
+    // Seed Sample Exam Marks (Mid-Term Mathematics Class 8-A)
+    const insertMark = db.prepare(`
+      INSERT INTO exam_marks (
+        id, academic_year, class_id, subject_id, exam_term, student_id,
+        theory_marks, practical_marks, is_absent, remark, entered_by_emp_id, updated_at
+      ) VALUES (?, '2026-27', 'cls_8a', 'sub_math', 'Mid-Term', ?, ?, ?, ?, ?, 'EMP-108', ?)
+    `);
+    insertMark.run('mrk_8a_01', 'stu_8a_01', 76, 20, 0, 'Excellent problem-solving', nowIso);
+    insertMark.run('mrk_8a_02', 'stu_8a_02', 68, 18, 0, 'Consistent performance', nowIso);
+    insertMark.run('mrk_8a_03', 'stu_8a_03', 64, 17, 0, 'Good algebraic accuracy', nowIso);
+    insertMark.run('mrk_8a_04', 'stu_8a_04', 62, 16, 0, 'Good conceptual clarity', nowIso);
+    insertMark.run('mrk_8a_05', 'stu_8a_05', null, 15, 0, '', nowIso);
+    insertMark.run('mrk_8a_06', 'stu_8a_06', null, null, 1, 'Medical leave approved', nowIso);
+    insertMark.run('mrk_8a_07', 'stu_8a_07', 71, 19, 0, 'Strong analytical skills', nowIso);
+    insertMark.run('mrk_8a_08', 'stu_8a_08', 58, 17, 0, '', nowIso);
+
+    db.prepare(`
+      INSERT INTO exam_submissions (id, academic_year, class_id, subject_id, exam_term, status, submitted_by_emp_id, approval_id, updated_at)
+      VALUES ('subm_8a_math_mt', '2026-27', 'cls_8a', 'sub_math', 'Mid-Term', 'Draft', 'EMP-108', '', ?)
+    `).run(nowIso);
+
+    // Seed Sample Homework & Study Material items
+    const insertHw = db.prepare(`
+      INSERT INTO homework_items (
+        id, academic_year, class_id, subject_id, assignment_type, title, due_date, instructions,
+        attachment_id, attachment_name, attachment_size, created_by_emp_id, created_by_name, view_count, created_at, updated_at
+      ) VALUES (?, '2026-27', ?, ?, ?, ?, ?, ?, '', ?, ?, 'EMP-108', 'Rahul Sharma', ?, ?, ?)
+    `);
+    insertHw.run(
+      'hw_1', 'cls_8a', 'sub_math', 'Daily Homework',
+      'Quadratic Equations — Exercise 4.2', '26/12/2026',
+      'Complete questions 1 to 10 in your fair notebook using the splitting the middle term method.',
+      '', 0, 34, todayStr, nowIso
+    );
+    insertHw.run(
+      'hw_2', 'cls_8b', 'sub_math', 'Practice Worksheet',
+      'Linear Equations in One Variable — Word Problems', '25/12/2026',
+      'Solve the 8 application-based word problems. Bring doubts to tomorrow remedial period.',
+      '', 0, 38, todayStr, nowIso
+    );
+    insertHw.run(
+      'hw_3', 'cls_9a', 'sub_math', 'Chapter Notes / PDF',
+      'Coordinate Geometry — Summary & Formula Sheet', '24/12/2026',
+      'Revision notes covering Cartesian plane, quadrants, and distance formula for Unit Test 2.',
+      '', 0, 41, todayStr, nowIso
+    );
+
     db.exec('COMMIT');
   } catch (err) {
     db.exec('ROLLBACK');

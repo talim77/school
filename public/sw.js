@@ -1,25 +1,36 @@
 'use strict';
 
-const CACHE_NAME = 'vidyaos-shell-v1';
+const BASE_PATH = self.location.pathname.replace(/\/sw\.js$/, '');
+const CACHE_NAME = 'vidyaos-shell-v3';
 const PRECACHE_ASSETS = [
-  '/',
-  '/login.html',
-  '/dashboard.html',
-  '/roles.html',
-  '/fees.html',
-  '/attendance.html',
-  '/css/styles.css',
-  '/manifest.webmanifest',
-  '/icons/vidyaos-crest.svg',
-  '/js/theme-init.js',
-  '/js/security.js',
-  '/js/offline-db.js',
-  '/js/app-shell.js',
-  '/js/login.js',
-  '/js/dashboard.js',
-  '/js/roles.js',
-  '/js/fees.js',
-  '/js/attendance.js'
+  `${BASE_PATH}/`,
+  `${BASE_PATH}/login.html`,
+  `${BASE_PATH}/dashboard.html`,
+  `${BASE_PATH}/roles.html`,
+  `${BASE_PATH}/fees.html`,
+  `${BASE_PATH}/attendance.html`,
+  `${BASE_PATH}/academic.html`,
+  `${BASE_PATH}/approvals.html`,
+  `${BASE_PATH}/notices.html`,
+  `${BASE_PATH}/marks.html`,
+  `${BASE_PATH}/homework.html`,
+  `${BASE_PATH}/css/styles.css`,
+  `${BASE_PATH}/manifest.webmanifest`,
+  `${BASE_PATH}/icons/vidyaos-crest.svg`,
+  `${BASE_PATH}/js/theme-init.js`,
+  `${BASE_PATH}/js/security.js`,
+  `${BASE_PATH}/js/offline-db.js`,
+  `${BASE_PATH}/js/app-shell.js`,
+  `${BASE_PATH}/js/login.js`,
+  `${BASE_PATH}/js/dashboard.js`,
+  `${BASE_PATH}/js/roles.js`,
+  `${BASE_PATH}/js/fees.js`,
+  `${BASE_PATH}/js/attendance.js`,
+  `${BASE_PATH}/js/academic.js`,
+  `${BASE_PATH}/js/approvals.js`,
+  `${BASE_PATH}/js/notices.js`,
+  `${BASE_PATH}/js/marks.js`,
+  `${BASE_PATH}/js/homework.js`
 ];
 
 self.addEventListener('install', (event) => {
@@ -57,7 +68,7 @@ self.addEventListener('fetch', (event) => {
 
   // Never serve stale authenticated API payloads from Service Worker HTTP cache;
   // offline structured data is handled safely in IndexedDB.
-  if (url.pathname.startsWith('/api/')) return;
+  if (url.pathname.startsWith(`${BASE_PATH}/api/`)) return;
 
   event.respondWith(
     (async () => {
@@ -84,7 +95,7 @@ self.addEventListener('fetch', (event) => {
         return netResp;
       } catch {
         if (event.request.mode === 'navigate') {
-          const fallback = await caches.match('/login.html');
+          const fallback = await caches.match(`${BASE_PATH}/login.html`);
           if (fallback) return fallback;
         }
         return new Response('Offline — asset not cached yet.', {

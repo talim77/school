@@ -90,7 +90,7 @@
     try {
       var status = await App.api('/api/auth/status');
       if (status.authenticated) {
-        window.location.href = status.landingUrl || '/dashboard.html';
+        window.location.href = App.url(status.landingUrl || '/dashboard.html');
         return;
       }
       var schoolTitle = document.getElementById('schoolTitleLeft');
@@ -133,7 +133,7 @@
             password: document.getElementById('setupPassword').value
           }
         });
-        window.location.href = res.landingUrl || '/dashboard.html';
+        window.location.href = App.url(res.landingUrl || '/dashboard.html');
       } catch (err) {
         showAlert(err.message, true);
         btn.disabled = false;
@@ -155,7 +155,7 @@
             rememberDevice: document.getElementById('rememberDevice').checked
           }
         });
-        window.location.href = res.landingUrl || '/dashboard.html';
+        window.location.href = App.url(res.landingUrl || '/dashboard.html');
       } catch (err) {
         if (err.data && err.data.needsActivation) {
           setMode('activate');
@@ -180,7 +180,7 @@
             newPassword: document.getElementById('actPassword').value
           }
         });
-        window.location.href = res.landingUrl || '/dashboard.html';
+        window.location.href = App.url(res.landingUrl || '/dashboard.html');
       } catch (err) {
         showAlert(err.message, true);
         btn.disabled = false;

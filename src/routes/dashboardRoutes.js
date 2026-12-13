@@ -105,6 +105,36 @@ async function handleDashboardRoutes(req, res, pathname, ctx) {
     });
   }
 
+  // GET /api/approvals?status=Pending|History|All&q=... (Strictly Principal / Admin only)
+  if (req.method === 'GET' && pathname === '/api/approvals') {
+    if (!requireAuth(req, res, ctx)) return true;
+    if (!requireRole(res, session.user, ['admin'])) return true;
+
+    const urlObj = new URL(req.url, 'http://localhost');
+    const statusFilter = sanitizeText(urlObj.searchParams.get('status') || 'All', 20);
+    const q = sanitizeText(urlObj.searchParams.get('q') || '', 60).toLowerCase();
+
+    const rows = db.prepare(`
+      SELECT id, type, badge_label, title, subtitle, requester_emp_id, requester_name,
+             target_ref, amount, status, decided_by, decided_at, created_at
+      FROM approval_queue
+      ORDER BY rowid DESC
+    `).all();
+
+    const pendingCount = rows.filter((r) => r.status === 'Pending').length;
+    const filtered = rows.filter((r) => {
+      if (statusFilter === 'Pending' && r.status !== 'Pending') return false;
+      if (statusFilter === 'History' && r.status === 'Pending') return false;
+      if (q) {
+        const hay = `${r.badge_label} ${r.title} ${r.subtitle} ${r.requester_name} ${r.requester_emp_id}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    return sendJson(res, 200, { approvals: filtered, pendingCount });
+  }
+
   // POST /api/approvals/:id/decision (Strictly Principal / Admin only)
   const decisionMatch = pathname.match(/^\/api\/approvals\/([a-zA-Z0-9_-]+)\/decision$/);
   if (req.method === 'POST' && decisionMatch) {
@@ -142,6 +172,20 @@ async function handleDashboardRoutes(req, res, pathname, ctx) {
       `).run(`ulk_${classId}_${dateStr.replace(/\//g, '')}`, session.academicYear || '2026-27', classId, dateStr, session.user.empId, expiresAt);
     }
 
+    // Side-effect if marks publish approved/rejected: update exam_submissions status
+    if (row.type === 'marks_publish' && row.target_ref.includes('|')) {
+      const parts = row.target_ref.split('|');
+      if (parts.length >= 3) {
+        const [classId, subjectId, examTerm] = parts;
+        const nextStatus = decision === 'Approved' ? 'Published' : 'Rejected';
+        db.prepare(`
+          UPDATE exam_submissions
+          SET status = ?, updated_at = ?
+          WHERE academic_year = ? AND class_id = ? AND subject_id = ? AND exam_term = ?
+        `).run(nextStatus, nowIso, session.academicYear || '2026-27', classId, subjectId, examTerm);
+      }
+    }
+
     recordAuditLog(db, req, session.user, `APPROVAL_${decision.toUpperCase()}`, row.id, `${row.badge_label}: ${row.title} (${row.subtitle})`);
     return sendJson(res, 200, { id: approvalId, status: decision });
   }
@@ -150,8 +194,28 @@ async function handleDashboardRoutes(req, res, pathname, ctx) {
   if (req.method === 'GET' && pathname === '/api/audit-logs') {
     if (!requireAuth(req, res, ctx)) return true;
     if (!requireRole(res, session.user, ['admin'])) return true;
-    const logs = db.prepare('SELECT id, actor_emp_id, actor_name, actor_role, action, target, details, created_at FROM audit_logs ORDER BY rowid DESC LIMIT 50').all();
-    return sendJson(res, 200, { logs });
+    const urlObj = new URL(req.url, 'http://localhost');
+    const q = sanitizeText(urlObj.searchParams.get('q') || '', 60).toLowerCase();
+    const category = sanitizeText(urlObj.searchParams.get('category') || 'all', 40);
+
+    const allLogs = db.prepare('SELECT id, actor_emp_id, actor_name, actor_role, action, target, details, created_at FROM audit_logs ORDER BY rowid DESC LIMIT 200').all();
+    const filtered = allLogs.filter((log) => {
+      if (category && category !== 'all') {
+        const act = String(log.action || '').toUpperCase();
+        if (category === 'Fee Receipts' && !act.includes('FEE')) return false;
+        if (category === 'Permissions' && !act.includes('PERM') && !act.includes('USER') && !act.includes('INVITE')) return false;
+        if (category === 'Attendance Unlocks' && !act.includes('ATTENDANCE')) return false;
+        if (category === 'Academic' && !act.includes('SESSION') && !act.includes('MARKS') && !act.includes('HOMEWORK')) return false;
+        if (category === 'Notices' && !act.includes('NOTICE')) return false;
+        if (category === 'Logins' && !act.includes('LOGIN') && !act.includes('SETUP') && !act.includes('ACTIVAT')) return false;
+      }
+      if (q) {
+        const hay = `${log.actor_name} ${log.actor_emp_id} ${log.action} ${log.target} ${log.details}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    return sendJson(res, 200, { logs: filtered });
   }
 
   // GET /api/search?q=... (Role-scoped global search)
@@ -164,6 +228,7 @@ async function handleDashboardRoutes(req, res, pathname, ctx) {
     const like = `%${q}%`;
     const results = [];
     const user = session.user;
+    const basePath = ctx.basePath || '';
 
     if (user.role === 'admin' || user.permissions?.students?.view || user.permissions?.fees?.view) {
       const stuRows = db.prepare(`
@@ -173,7 +238,7 @@ async function handleDashboardRoutes(req, res, pathname, ctx) {
         LIMIT 5
       `).all(like, like, like);
       for (const s of stuRows) {
-        results.push({ type: 'Student', label: `${s.name} (${s.adm_no})`, meta: s.class_name, url: `/fees.html?adm=${encodeURIComponent(s.adm_no)}` });
+        results.push({ type: 'Student', label: `${s.name} (${s.adm_no})`, meta: s.class_name, url: `${basePath}/fees.html?adm=${encodeURIComponent(s.adm_no)}` });
       }
     }
 
@@ -184,7 +249,7 @@ async function handleDashboardRoutes(req, res, pathname, ctx) {
         LIMIT 5
       `).all(like, like);
       for (const u of staffRows) {
-        results.push({ type: u.role.toUpperCase(), label: `${u.name} (${u.emp_id})`, meta: u.designation, url: `/roles.html` });
+        results.push({ type: u.role.toUpperCase(), label: `${u.name} (${u.emp_id})`, meta: u.designation, url: `${basePath}/roles.html` });
       }
     }
 

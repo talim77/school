@@ -200,6 +200,71 @@ function initSchema(db) {
       created_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS notice_views (
+      notice_id TEXT NOT NULL REFERENCES notices(id) ON DELETE CASCADE,
+      user_emp_id TEXT NOT NULL,
+      viewed_at TEXT NOT NULL,
+      PRIMARY KEY (notice_id, user_emp_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS exam_marks (
+      id TEXT PRIMARY KEY,
+      academic_year TEXT NOT NULL,
+      class_id TEXT NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+      subject_id TEXT NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+      exam_term TEXT NOT NULL,
+      student_id TEXT NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+      theory_marks INTEGER,
+      practical_marks INTEGER,
+      is_absent INTEGER NOT NULL DEFAULT 0,
+      remark TEXT NOT NULL DEFAULT '',
+      entered_by_emp_id TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      UNIQUE (academic_year, class_id, subject_id, exam_term, student_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS exam_submissions (
+      id TEXT PRIMARY KEY,
+      academic_year TEXT NOT NULL,
+      class_id TEXT NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+      subject_id TEXT NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+      exam_term TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'Draft' CHECK (status IN ('Draft', 'Submitted', 'Published', 'Rejected')),
+      submitted_by_emp_id TEXT NOT NULL DEFAULT '',
+      approval_id TEXT NOT NULL DEFAULT '',
+      updated_at TEXT NOT NULL,
+      UNIQUE (academic_year, class_id, subject_id, exam_term)
+    );
+
+    CREATE TABLE IF NOT EXISTS homework_files (
+      id TEXT PRIMARY KEY,
+      original_name TEXT NOT NULL,
+      stored_name TEXT NOT NULL UNIQUE,
+      mime_type TEXT NOT NULL,
+      size_bytes INTEGER NOT NULL CHECK (size_bytes > 0),
+      uploaded_by_emp_id TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS homework_items (
+      id TEXT PRIMARY KEY,
+      academic_year TEXT NOT NULL,
+      class_id TEXT NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+      subject_id TEXT NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+      assignment_type TEXT NOT NULL CHECK (assignment_type IN ('Daily Homework', 'Practice Worksheet', 'Chapter Notes / PDF')),
+      title TEXT NOT NULL,
+      due_date TEXT NOT NULL,
+      instructions TEXT NOT NULL DEFAULT '',
+      attachment_id TEXT NOT NULL DEFAULT '',
+      attachment_name TEXT NOT NULL DEFAULT '',
+      attachment_size INTEGER NOT NULL DEFAULT 0,
+      created_by_emp_id TEXT NOT NULL,
+      created_by_name TEXT NOT NULL,
+      view_count INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS phase2_parent_links (
       id TEXT PRIMARY KEY,
       student_id TEXT NOT NULL REFERENCES students(id) ON DELETE CASCADE,
@@ -240,6 +305,25 @@ function initSchema(db) {
       SELECT RAISE(ABORT, 'Audit logs are immutable');
     END;
   `);
+
+  // Safe incremental column migrations for existing databases
+  ensureColumn(db, 'notices', 'academic_year', "TEXT NOT NULL DEFAULT '2026-27'");
+  ensureColumn(db, 'notices', 'category', "TEXT NOT NULL DEFAULT 'Academic'");
+  ensureColumn(db, 'notices', 'priority', "TEXT NOT NULL DEFAULT 'Normal'");
+  ensureColumn(db, 'notices', 'attachment', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn(db, 'notices', 'audience_json', "TEXT NOT NULL DEFAULT '[]'");
+  ensureColumn(db, 'notices', 'published_by_emp_id', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn(db, 'notices', 'published_by_role', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn(db, 'notices', 'is_pinned', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn(db, 'notices', 'is_archived', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn(db, 'notices', 'view_count', 'INTEGER NOT NULL DEFAULT 0');
+}
+
+function ensureColumn(db, tableName, colName, colDef) {
+  const cols = db.prepare(`PRAGMA table_info(${tableName})`).all();
+  if (!cols.some((c) => c.name === colName)) {
+    db.exec(`ALTER TABLE ${tableName} ADD COLUMN ${colName} ${colDef};`);
+  }
 }
 
 module.exports = {

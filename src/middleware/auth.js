@@ -161,10 +161,10 @@ function recordAuditLog(db, req, actor, action, target, details = '') {
   `).run(id, empId, name, role, action, target, details, ip, formatAuditDate());
 }
 
-function buildSessionCookie(signedToken, maxAgeSeconds, req) {
+function buildSessionCookie(signedToken, maxAgeSeconds, req, cookiePath = '/') {
   const parts = [
     `${SESSION_COOKIE_NAME}=${encodeURIComponent(signedToken)}`,
-    'Path=/',
+    `Path=${cookiePath || '/'}`,
     'HttpOnly',
     'SameSite=Lax'
   ];

@@ -4,6 +4,21 @@
   var S = global.VidyaSecurity;
   var ODB = global.VidyaOfflineDB;
 
+  var BASE_PATH = '';
+  try {
+    var currentScript = document.currentScript;
+    if (currentScript && currentScript.src) {
+      BASE_PATH = new URL(currentScript.src).pathname.replace(/\/js\/app-shell\.js$/, '');
+    }
+  } catch (e) {}
+
+  function appUrl(path) {
+    if (!path) return BASE_PATH || '/';
+    if (path.startsWith('#') || /^https?:\/\//i.test(path)) return path;
+    if (BASE_PATH && (path === BASE_PATH || path.startsWith(BASE_PATH + '/'))) return path;
+    return BASE_PATH + (path.startsWith('/') ? path : '/' + path);
+  }
+
   var sessionState = {
     csrfToken: '',
     user: null,
@@ -20,6 +35,8 @@
     attendance: 'M19 3h-1V1h-2v2H8V1H6v2H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V8h14v11zM9.5 17l-3.5-3.5 1.41-1.41L9.5 14.17l7.09-7.09L18 8.5 9.5 17z',
     academic: 'M12 3L1 9l11 6 9-4.91V17h2V9L12 3zm0 13L5 12.18v3.82L12 20l7-4v-3.82L12 16z',
     approvals: 'M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z',
+    notices: 'M18 11v2h4v-2h-4zm-2 6.61c.96.71 2.21 1.65 3.2 2.39.4-.53.8-1.07 1.2-1.6-.99-.74-2.24-1.68-3.2-2.4-.4.54-.8 1.08-1.2 1.61zM20.4 5.6c-.4-.53-.8-1.07-1.2-1.6-.99.74-2.24 1.68-3.2 2.4.4.53.8 1.07 1.2 1.6.96-.72 2.21-1.65 3.2-2.4zM4 9c-1.1 0-2 .9-2 2v2c0 1.1.9 2 2 2h1v4h2v-4h1l5 3V6L8 9H4zm11.5 3c0-1.33-.58-2.53-1.5-3.35v6.69c.92-.81 1.5-2.01 1.5-3.34z',
+    marks: 'M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z',
     students: 'M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z',
     audit: 'M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z',
     logout: 'M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z',
@@ -43,7 +60,7 @@
 
   function registerServiceWorker() {
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js').catch(function () {});
+      navigator.serviceWorker.register(appUrl('/sw.js')).catch(function () {});
     }
   }
 
@@ -139,14 +156,15 @@
     }
     options.headers = headers;
 
-    var res = await fetch(url, options);
+    var requestUrl = url.startsWith('/api/') ? appUrl(url) : url;
+    var res = await fetch(requestUrl, options);
     var data = {};
     try {
       data = await res.json();
     } catch (e) {}
 
     if (res.status === 401 && !url.startsWith('/api/auth/')) {
-      global.location.href = '/login.html';
+      global.location.href = appUrl('/login.html');
       throw new Error(data.error || 'Session expired');
     }
     if (!res.ok) {
@@ -162,36 +180,39 @@
     if (!user) return [];
     if (user.role === 'admin') {
       return [
-        { id: 'dashboard', label: 'Dashboard', href: '/dashboard.html', icon: 'dashboard' },
-        { id: 'roles', label: 'Roles & Permissions', href: '/roles.html', icon: 'roles' },
-        { id: 'fees', label: 'Fees & Billing', href: '/fees.html', icon: 'fees' },
-        { id: 'attendance', label: 'Attendance Monitor', href: '/attendance.html', icon: 'attendance' },
-        { id: 'academic', label: 'Academic Matrix (Batch 2)', href: '#planned-academic', icon: 'academic', planned: true },
-        { id: 'approvals', label: 'Approval Queue (Batch 2)', href: '/dashboard.html#approvals-section', icon: 'approvals' },
-        { id: 'audit', label: 'Audit Logs (Batch 2)', href: '/dashboard.html#audit-section', icon: 'audit' }
+        { id: 'dashboard', label: 'Dashboard', href: appUrl('/dashboard.html'), icon: 'dashboard' },
+        { id: 'roles', label: 'Roles & Permissions', href: appUrl('/roles.html'), icon: 'roles' },
+        { id: 'academic', label: 'Academic Matrix', href: appUrl('/academic.html'), icon: 'academic' },
+        { id: 'approvals', label: 'Approvals & Audit', href: appUrl('/approvals.html'), icon: 'approvals' },
+        { id: 'fees', label: 'Fees & Billing', href: appUrl('/fees.html'), icon: 'fees' },
+        { id: 'attendance', label: 'Attendance Monitor', href: appUrl('/attendance.html'), icon: 'attendance' },
+        { id: 'notices', label: 'Notices & Circulars', href: appUrl('/notices.html'), icon: 'notices' },
+        { id: 'marks', label: 'Exam Marks Review', href: appUrl('/marks.html'), icon: 'marks' },
+        { id: 'homework', label: 'Homework Monitor', href: appUrl('/homework.html'), icon: 'students' }
       ];
     }
     if (user.role === 'staff') {
       var items = [];
       if (user.permissions?.students?.view) {
-        items.push({ id: 'dashboard', label: 'Operations Dashboard', href: '/dashboard.html', icon: 'dashboard' });
+        items.push({ id: 'dashboard', label: 'Operations Dashboard', href: appUrl('/dashboard.html'), icon: 'dashboard' });
       }
       if (user.permissions?.fees?.view) {
-        items.push({ id: 'fees', label: 'Fees & Billing', href: '/fees.html', icon: 'fees' });
+        items.push({ id: 'fees', label: 'Fees & Billing', href: appUrl('/fees.html'), icon: 'fees' });
       }
       if (user.permissions?.academic?.view) {
-        items.push({ id: 'academic', label: 'Academic Matrix (Batch 2)', href: '#planned-academic', icon: 'academic', planned: true });
+        items.push({ id: 'academic', label: 'Academic Matrix', href: appUrl('/academic.html'), icon: 'academic' });
       }
       if (user.permissions?.notices?.view) {
-        items.push({ id: 'notices', label: 'Notices (Batch 2)', href: '#planned-notices', icon: 'students', planned: true });
+        items.push({ id: 'notices', label: 'Notices & Circulars', href: appUrl('/notices.html'), icon: 'notices' });
       }
       return items;
     }
     if (user.role === 'teacher') {
       return [
-        { id: 'attendance', label: 'Mark Attendance', href: '/attendance.html', icon: 'attendance' },
-        { id: 'marks', label: 'Exam Marks (Batch 2)', href: '#planned-marks', icon: 'academic', planned: true },
-        { id: 'homework', label: 'Homework (Batch 2)', href: '#planned-homework', icon: 'students', planned: true }
+        { id: 'attendance', label: 'Mark Attendance', href: appUrl('/attendance.html'), icon: 'attendance' },
+        { id: 'marks', label: 'Exam Marks Entry', href: appUrl('/marks.html'), icon: 'marks' },
+        { id: 'homework', label: 'Homework & Materials', href: appUrl('/homework.html'), icon: 'academic' },
+        { id: 'notices', label: 'School Notices', href: appUrl('/notices.html'), icon: 'notices' }
       ];
     }
     return [];
@@ -319,6 +340,22 @@
       }
     }
 
+    var marksItems = queue.filter(function (q) { return q.kind === 'marks_save'; });
+    for (const mq of marksItems) {
+      try {
+        await api('/api/marks/save', {
+          method: 'POST',
+          body: mq.payload
+        });
+        await ODB.removeQueueItem(mq.queueId);
+        synced += 1;
+      } catch (e) {
+        if (e.status === 423 || e.status === 403 || e.status === 400) {
+          await ODB.removeQueueItem(mq.queueId);
+        }
+      }
+    }
+
     await updateSyncStatusPill();
     if (synced > 0) {
       showToast('Synced ' + synced + ' offline item(s) to server.');
@@ -373,7 +410,7 @@
           await api('/api/auth/logout', { method: 'POST', body: {} });
         } catch (e) {}
         await ODB.clearCacheByPrefix('user_');
-        global.location.href = '/login.html';
+        global.location.href = appUrl('/login.html');
       });
     }
 
@@ -473,12 +510,12 @@
     }
 
     if (!status || !status.authenticated) {
-      global.location.href = '/login.html';
+      global.location.href = appUrl('/login.html');
       return null;
     }
 
     if (allowedRoles && !allowedRoles.includes(status.user.role)) {
-      global.location.href = status.landingUrl || '/login.html';
+      global.location.href = appUrl(status.landingUrl || '/login.html');
       return null;
     }
 
@@ -498,6 +535,8 @@
   }
 
   global.VidyaApp = {
+    basePath: BASE_PATH,
+    url: appUrl,
     state: sessionState,
     api: api,
     showToast: showToast,

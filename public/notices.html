@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html class="light" lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>VidyaOS — Notices &amp; Circulars Publisher</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="icons/vidyaos-crest.svg">
+  <script src="js/theme-init.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body class="bg-surface dark:bg-inverse-surface text-on-surface dark:text-slate-100 font-body antialiased min-h-screen">
+
+  <div id="sidebarBackdrop" class="fixed inset-0 bg-black/50 z-30 hidden lg:hidden"></div>
+
+  <aside id="appSidebar" class="fixed left-0 top-0 w-60 h-screen flex flex-col justify-between py-4 px-3 z-40 bg-on-primary-fixed dark:bg-slate-950 border-r border-outline-variant/30 dark:border-slate-800 shadow-md -translate-x-full lg:translate-x-0 transition-transform duration-200">
+    <div class="flex flex-col gap-5 overflow-y-auto pr-1">
+      <div class="flex items-center gap-3 px-2 pt-1">
+        <img src="icons/vidyaos-crest.svg" alt="School Crest" class="w-10 h-10 rounded-lg bg-white p-0.5 shrink-0">
+        <div class="min-w-0">
+          <h2 id="sidebarSchoolName" class="text-sm font-bold font-headline text-white leading-tight truncate">St. Xavier Public School</h2>
+          <span id="sidebarRoleBadge" class="inline-flex items-center mt-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-white/15 text-indigo-100">Notices</span>
+        </div>
+      </div>
+
+      <nav id="sidebarNav" aria-label="Primary Sidebar Navigation" class="flex flex-col gap-1"></nav>
+    </div>
+
+    <div class="px-2 pt-3 border-t border-white/10 flex items-center justify-between text-xs text-indigo-200">
+      <span id="sidebarFooterInfo" class="truncate">VidyaOS ERP</span>
+      <span class="font-medium text-indigo-100 shrink-0">CBSE</span>
+    </div>
+  </aside>
+
+  <div class="lg:pl-60 min-h-screen flex flex-col">
+    <header class="sticky top-0 z-20 flex items-center justify-between gap-3 px-4 sm:px-6 h-16 w-full bg-white dark:bg-slate-900 border-b border-outline-variant/30 dark:border-slate-800 shadow-sm">
+      <div class="flex items-center gap-3 flex-1 min-w-0">
+        <button id="mobileMenuBtn" type="button" aria-label="Open navigation menu" aria-expanded="false" aria-controls="appSidebar" class="lg:hidden p-2 rounded-lg text-on-surface-variant dark:text-slate-300 hover:bg-surface-container-low dark:hover:bg-slate-800">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 6h18v2H3V6zm0 5h18v2H3v-2zm0 5h18v2H3v-2z"/></svg>
+        </button>
+        <span class="text-xl font-bold font-headline tracking-tight text-primary dark:text-primary-fixed shrink-0">VidyaOS</span>
+
+        <search class="relative flex-1 max-w-md hidden sm:block">
+          <input id="noticeSearchInput" type="search" autocomplete="off" placeholder="Search circulars, titles, or authors..." aria-label="Search Circulars" class="w-full pl-3.5 pr-4 py-1.5 text-sm rounded-lg bg-surface-container-low dark:bg-slate-950 text-on-surface dark:text-white border border-outline-variant/40 dark:border-slate-700">
+        </search>
+      </div>
+
+      <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+        <span id="topAcademicYearBadge" class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-secondary-container text-on-secondary-container">AY 2026–27</span>
+
+        <button id="syncStatusPill" type="button" class="hidden md:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium">
+          <span id="syncStatusDot" class="w-2 h-2 rounded-full"></span>
+          <span id="syncStatusText">Online · Synced</span>
+        </button>
+
+        <button type="button" data-theme-toggle aria-label="Toggle Day/Night Mode" aria-pressed="false" class="p-2 rounded-lg text-on-surface-variant dark:text-slate-300 hover:bg-surface-container-low dark:hover:bg-slate-800 transition-colors"></button>
+
+        <div class="hidden sm:flex items-center gap-2 pl-2 border-l border-outline-variant/40 dark:border-slate-700">
+          <div id="topUserInitials" class="w-8 h-8 rounded-full bg-primary text-white text-xs font-bold flex items-center justify-center">U</div>
+          <div class="leading-tight">
+            <div id="topUserName" class="text-xs font-semibold text-on-surface dark:text-white">User</div>
+            <div id="topUserSub" class="text-[11px] text-on-surface-variant dark:text-slate-400">Portal</div>
+          </div>
+        </div>
+
+        <button id="logoutBtn" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-error dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-error/20">
+          Sign Out
+        </button>
+      </div>
+    </header>
+
+    <main class="flex-1 p-4 sm:p-6 space-y-5 max-w-[1440px] w-full mx-auto">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h1 class="text-2xl font-bold font-headline text-on-surface dark:text-white tracking-tight">Notices &amp; Circulars</h1>
+          <p class="text-sm text-on-surface-variant dark:text-slate-400">Compose, target, pin, and track institutional circulars across staff and faculty</p>
+        </div>
+        <button id="newCircularFocusBtn" type="button" class="hidden px-4 py-2 rounded-lg text-xs font-semibold bg-primary text-white hover:bg-primary-dim shadow-sm self-start sm:self-auto">
+          + New Circular
+        </button>
+      </div>
+
+      <!-- Audience Filter Pills -->
+      <div id="audienceFilters" class="flex flex-wrap items-center gap-2">
+        <button type="button" data-filter="all" class="filter-pill px-3.5 py-1.5 rounded-full text-xs font-semibold bg-primary text-white">All Circulars</button>
+        <button type="button" data-filter="teachers" class="filter-pill px-3.5 py-1.5 rounded-full text-xs font-medium bg-white dark:bg-slate-900 text-on-surface-variant dark:text-slate-300 border border-outline-variant/50 dark:border-slate-700">Teachers Only</button>
+        <button type="button" data-filter="staff" class="filter-pill px-3.5 py-1.5 rounded-full text-xs font-medium bg-white dark:bg-slate-900 text-on-surface-variant dark:text-slate-300 border border-outline-variant/50 dark:border-slate-700">Staff Only</button>
+        <button type="button" data-filter="parents" class="filter-pill inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium bg-white dark:bg-slate-900 text-on-surface-variant dark:text-slate-300 border border-outline-variant/50 dark:border-slate-700">
+          <span>Parents &amp; Students</span>
+          <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-tertiary-container text-on-tertiary-container">Phase 2</span>
+        </button>
+      </div>
+
+      <!-- Split 45/55 Workspace -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- Compose Panel (Hidden if user lacks notices.publish permission) -->
+        <section id="composeSection" class="lg:col-span-5 bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-outline-variant/30 dark:border-slate-800 p-5 space-y-4">
+          <div class="flex items-center justify-between pb-3 border-b border-outline-variant/25 dark:border-slate-800">
+            <h2 class="text-base font-bold font-headline text-on-surface dark:text-white">Compose &amp; Publish Circular</h2>
+            <span class="text-[11px] font-medium text-on-surface-variant dark:text-slate-400">CSRF &amp; Audit Protected</span>
+          </div>
+
+          <form id="composeForm" class="space-y-4">
+            <div>
+              <label for="circularTitle" class="block text-xs font-semibold text-on-surface dark:text-slate-200 mb-1.5">Circular Title</label>
+              <input id="circularTitle" type="text" required minlength="3" maxlength="140" placeholder="Enter circular title..." class="w-full px-3.5 py-2 text-sm rounded-lg bg-surface-container-low dark:bg-slate-950 text-on-surface dark:text-white border border-outline-variant/50 dark:border-slate-700">
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="circularCategory" class="block text-xs font-semibold text-on-surface dark:text-slate-200 mb-1.5">Category</label>
+                <select id="circularCategory" class="w-full px-3 py-2 text-sm rounded-lg bg-surface-container-low dark:bg-slate-950 text-on-surface dark:text-white border border-outline-variant/50 dark:border-slate-700">
+                  <option value="Academic">Academic</option>
+                  <option value="Exam Schedule">Exam Schedule</option>
+                  <option value="Holiday">Holiday</option>
+                  <option value="Fee Reminder">Fee Reminder</option>
+                  <option value="Urgent Alert">Urgent Alert</option>
+                </select>
+              </div>
+              <div>
+                <span class="block text-xs font-semibold text-on-surface dark:text-slate-200 mb-1.5">Priority</span>
+                <div class="grid grid-cols-2 gap-1.5 p-1 bg-surface-container-low dark:bg-slate-950 rounded-lg border border-outline-variant/50 dark:border-slate-700">
+                  <button type="button" data-priority="Normal" class="priority-btn py-1.5 text-xs font-semibold rounded-md bg-white dark:bg-primary text-on-surface dark:text-white shadow-sm">Normal</button>
+                  <button type="button" data-priority="Urgent Pin" class="priority-btn py-1.5 text-xs font-medium rounded-md text-on-surface-variant dark:text-slate-400">Urgent Pin</button>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <span class="block text-xs font-semibold text-on-surface dark:text-slate-200 mb-2">Target Audience</span>
+              <div class="space-y-2 bg-surface-container-low/70 dark:bg-slate-950 p-3 rounded-lg border border-outline-variant/40 dark:border-slate-700 text-sm">
+                <label class="flex items-center gap-2.5 cursor-pointer">
+                  <input type="checkbox" name="audience" value="All Teachers" checked class="rounded border-outline-variant text-primary">
+                  <span>All Teachers</span>
+                </label>
+                <label class="flex items-center gap-2.5 cursor-pointer">
+                  <input type="checkbox" name="audience" value="Office Staff" class="rounded border-outline-variant text-primary">
+                  <span>Office Staff</span>
+                </label>
+                <label class="flex items-center justify-between gap-2.5 cursor-pointer">
+                  <span class="flex items-center gap-2.5">
+                    <input type="checkbox" name="audience" value="Class 8-A Parents" class="rounded border-outline-variant text-primary">
+                    <span>Class 8-A Parents</span>
+                  </span>
+                  <span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-tertiary-container text-on-tertiary-container">Phase 2 Hook</span>
+                </label>
+              </div>
+            </div>
+
+            <div>
+              <label for="circularBody" class="block text-xs font-semibold text-on-surface dark:text-slate-200 mb-1.5">Message Body</label>
+              <textarea id="circularBody" rows="4" required minlength="3" maxlength="2000" placeholder="Write the official circular instructions, dates, and action items..." class="w-full px-3.5 py-2.5 text-sm rounded-lg bg-surface-container-low dark:bg-slate-950 text-on-surface dark:text-white border border-outline-variant/50 dark:border-slate-700"></textarea>
+            </div>
+
+            <div>
+              <label for="circularAttachment" class="block text-xs font-semibold text-on-surface dark:text-slate-200 mb-1.5">Attachment Link / Reference Note</label>
+              <input id="circularAttachment" type="text" maxlength="260" placeholder="e.g. Exam_Timetable_2026.pdf or https://..." class="w-full px-3.5 py-2 text-sm rounded-lg bg-surface-container-low dark:bg-slate-950 text-on-surface dark:text-white border border-outline-variant/50 dark:border-slate-700">
+            </div>
+
+            <button type="submit" class="w-full py-2.5 px-4 rounded-lg bg-primary hover:bg-primary-dim text-white text-sm font-semibold shadow-sm transition-colors">
+              Publish Circular
+            </button>
+          </form>
+        </section>
+
+        <!-- Feed Panel -->
+        <section id="feedSection" class="lg:col-span-7 space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-bold font-headline text-on-surface dark:text-white">Published Circulars Feed</h2>
+            <span id="feedCount" class="text-xs font-medium text-on-surface-variant dark:text-slate-400">Loading...</span>
+          </div>
+          <div id="circularsFeed" class="space-y-4"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- Archive Confirmation Dialog -->
+  <dialog id="archiveNoticeDialog" closedby="any" aria-labelledby="archiveDialogTitle" class="rounded-xl p-6 max-w-md w-full bg-white dark:bg-slate-900 text-on-surface dark:text-white border border-outline-variant/50 dark:border-slate-700 shadow-xl">
+    <h1 id="archiveDialogTitle" class="text-base font-bold font-headline">Archive Circular?</h1>
+    <p id="archiveDialogBody" class="text-xs text-on-surface-variant dark:text-slate-400 mt-2">This circular will be removed from the active feed and recorded in the audit log.</p>
+    <div class="flex justify-end gap-2 mt-5">
+      <button id="cancelArchiveBtn" type="button" autofocus class="px-4 py-2 rounded-lg border border-outline-variant dark:border-slate-700 text-xs font-semibold">Cancel</button>
+      <button id="confirmArchiveBtn" type="button" class="px-4 py-2 rounded-lg bg-error text-white text-xs font-semibold">Archive Circular</button>
+    </div>
+  </dialog>
+
+  <div id="vidyaToast" role="status" aria-live="polite" class="fixed bottom-5 right-5 z-50 hidden items-center gap-2.5 px-4 py-3 rounded-xl bg-slate-900 text-white text-sm font-medium shadow-lg border border-slate-700"></div>
+
+  <script src="js/security.js"></script>
+  <script src="js/offline-db.js"></script>
+  <script src="js/app-shell.js"></script>
+  <script src="js/notices.js"></script>
+</body>
+</html>

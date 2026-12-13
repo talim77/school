@@ -18,6 +18,9 @@ const { handleRolesRoutes } = require('./src/routes/rolesRoutes');
 const { handleFeesRoutes } = require('./src/routes/feesRoutes');
 const { handleAttendanceRoutes } = require('./src/routes/attendanceRoutes');
 const { handleAcademicRoutes } = require('./src/routes/academicRoutes');
+const { handleNoticesRoutes } = require('./src/routes/noticesRoutes');
+const { handleMarksRoutes } = require('./src/routes/marksRoutes');
+const { handleHomeworkRoutes } = require('./src/routes/homeworkRoutes');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -38,14 +41,31 @@ const ROUTE_ALIASES = {
   '/dashboard': 'dashboard.html',
   '/roles': 'roles.html',
   '/fees': 'fees.html',
-  '/attendance': 'attendance.html'
+  '/attendance': 'attendance.html',
+  '/academic': 'academic.html',
+  '/approvals': 'approvals.html',
+  '/notices': 'notices.html',
+  '/marks': 'marks.html',
+  '/homework': 'homework.html'
 };
+
+function normalizeBasePath(raw) {
+  if (!raw) return '';
+  const trimmed = String(raw).trim().replace(/\/+$/, '');
+  if (!trimmed || trimmed === '/') return '';
+  return trimmed.startsWith('/') ? trimmed : '/' + trimmed;
+}
 
 function createAppServer(options = {}) {
   const rootDir = options.rootDir || __dirname;
   const dataDir = options.dataDir || path.join(rootDir, 'data');
   const publicDir = path.resolve(options.publicDir || path.join(rootDir, 'public'));
   const dbPath = options.dbPath || path.join(dataDir, 'vidyaos.db');
+  const basePath = normalizeBasePath(
+    options.basePath !== undefined ? options.basePath : (process.env.BASE_PATH || '')
+  );
+  const cookiePath = basePath || '/';
+  const withBase = (p) => `${basePath}${p}`;
 
   const db = openDatabase(dbPath);
   seedIfEmpty(db);
@@ -55,7 +75,7 @@ function createAppServer(options = {}) {
 
   function serveStatic(req, res, pathname, session) {
     if (pathname === '/' || pathname === '/index.html') {
-      const target = session ? getLandingRouteForUser(session.user) : '/login.html';
+      const target = withBase(session ? getLandingRouteForUser(session.user) : '/login.html');
       res.writeHead(302, { Location: target });
       return res.end();
     }
@@ -88,7 +108,7 @@ function createAppServer(options = {}) {
     fs.createReadStream(filePath).pipe(res);
   }
 
-  const server = http.createServer(async (req, res) => {
+  async function requestHandler(req, res) {
     let urlObj;
     try {
       urlObj = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
@@ -97,12 +117,34 @@ function createAppServer(options = {}) {
       return sendJson(res, 400, { error: 'Invalid request URL' });
     }
 
-    let pathname;
+    let rawPathname;
     try {
-      pathname = decodeURIComponent(urlObj.pathname);
+      rawPathname = decodeURIComponent(urlObj.pathname);
     } catch {
       applySecurityHeaders(req, res, { isApi: true });
       return sendJson(res, 400, { error: 'Malformed URL path' });
+    }
+
+    let pathname = rawPathname;
+    if (basePath) {
+      if (rawPathname === basePath) {
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          applySecurityHeaders(req, res);
+          res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' });
+          return res.end('Method Not Allowed');
+        }
+        const session = resolveSession(req, db, hmacSecret);
+        applySecurityHeaders(req, res);
+        const target = withBase(session ? getLandingRouteForUser(session.user) : '/login.html');
+        res.writeHead(302, { Location: target });
+        return res.end();
+      }
+      if (!rawPathname.startsWith(basePath + '/')) {
+        applySecurityHeaders(req, res);
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        return res.end(`404 Not Found. VidyaOS is hosted at ${basePath}/`);
+      }
+      pathname = rawPathname.slice(basePath.length);
     }
 
     const isApi = pathname.startsWith('/api/');
@@ -129,7 +171,7 @@ function createAppServer(options = {}) {
       return sendJson(res, 429, { error: 'Rate limit exceeded. Please slow down.' });
     }
 
-    const ctx = { db, hmacSecret, rateLimiter, session };
+    const ctx = { db, dataDir, hmacSecret, rateLimiter, session, basePath, cookiePath };
 
     try {
       const handlers = [
@@ -138,7 +180,10 @@ function createAppServer(options = {}) {
         handleRolesRoutes,
         handleFeesRoutes,
         handleAttendanceRoutes,
-        handleAcademicRoutes
+        handleAcademicRoutes,
+        handleNoticesRoutes,
+        handleMarksRoutes,
+        handleHomeworkRoutes
       ];
 
       for (const handler of handlers) {
@@ -155,23 +200,51 @@ function createAppServer(options = {}) {
       }
       return sendJson(res, status, { error: safeMessage });
     }
-  });
+  }
+
+  const server = http.createServer(requestHandler);
+  const extraServers = [];
 
   server.db = db;
-  server.closeAll = () => {
+  server.basePath = basePath;
+  server.requestHandler = requestHandler;
+  server.attachExtraServer = (s) => extraServers.push(s);
+  server.closeAll = async () => {
     try { db.close(); } catch {}
-    return new Promise((resolve) => server.close(resolve));
+    await Promise.all([
+      new Promise((resolve) => server.close(resolve)),
+      ...extraServers.map((s) => new Promise((resolve) => s.close(resolve)))
+    ]);
   };
 
   return server;
 }
 
 if (require.main === module) {
-  const port = Number(process.env.PORT) || 3000;
-  const server = createAppServer();
-  server.listen(port, '127.0.0.1', () => {
-    console.log(`VidyaOS School ERP server listening on http://127.0.0.1:${port}`);
-  });
+  const port = Number(process.env.PORT) || 80;
+  const basePath = process.env.BASE_PATH !== undefined ? process.env.BASE_PATH : '/school';
+  const server = createAppServer({ basePath });
+  const mountSuffix = server.basePath ? `${server.basePath}` : '';
+  const portSuffix = port === 80 ? '' : `:${port}`;
+
+  if (process.env.HOST) {
+    const host = process.env.HOST;
+    server.listen(port, host, () => {
+      console.log(`VidyaOS School ERP server listening on http://${host}${portSuffix}${mountSuffix}`);
+    });
+  } else {
+    server.listen(port, '127.0.0.1', () => {
+      console.log(`VidyaOS School ERP server listening on http://localhost${portSuffix}${mountSuffix} (127.0.0.1)`);
+    });
+    const ipv6Server = http.createServer(server.requestHandler);
+    ipv6Server.on('error', (err) => {
+      console.warn(`[VidyaOS] IPv6 loopback (::1) listen skipped: ${err.code || err.message}`);
+    });
+    ipv6Server.listen(port, '::1', () => {
+      server.attachExtraServer(ipv6Server);
+      console.log(`VidyaOS School ERP server also listening on http://[::1]${portSuffix}${mountSuffix}`);
+    });
+  }
 }
 
-module.exports = { createAppServer };
+module.exports = { createAppServer, normalizeBasePath };

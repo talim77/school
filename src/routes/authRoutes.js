@@ -17,7 +17,7 @@ const {
 } = require('../middleware/auth');
 const { sendJson, readJsonBody, getClientIp } = require('./helpers');
 
-function createSessionForUser(db, req, res, hmacSecret, userRow, academicYear, rememberDevice) {
+function createSessionForUser(db, req, res, hmacSecret, userRow, academicYear, rememberDevice, cookiePath = '/') {
   const sessionId = generateRandomToken(24);
   const csrfToken = generateRandomToken(24);
   const ttlMs = rememberDevice ? 14 * 24 * 60 * 60 * 1000 : 12 * 60 * 60 * 1000;
@@ -29,7 +29,7 @@ function createSessionForUser(db, req, res, hmacSecret, userRow, academicYear, r
   `).run(sessionId, userRow.id, csrfToken, academicYear || '2026-27', rememberDevice ? 1 : 0, expiresAt, new Date().toISOString());
 
   const signed = signSessionId(sessionId, hmacSecret);
-  res.setHeader('Set-Cookie', buildSessionCookie(signed, rememberDevice ? 14 * 24 * 3600 : null, req));
+  res.setHeader('Set-Cookie', buildSessionCookie(signed, rememberDevice ? 14 * 24 * 3600 : null, req, cookiePath));
 
   return { csrfToken, academicYear: academicYear || '2026-27' };
 }
@@ -47,6 +47,9 @@ function getLandingRouteForUser(user) {
 
 async function handleAuthRoutes(req, res, pathname, ctx) {
   const { db, hmacSecret, rateLimiter, session } = ctx;
+  const basePath = ctx.basePath || '';
+  const cookiePath = ctx.cookiePath || '/';
+  const withBase = (p) => `${basePath}${p}`;
 
   // GET /api/auth/status
   if (req.method === 'GET' && pathname === '/api/auth/status') {
@@ -74,7 +77,7 @@ async function handleAuthRoutes(req, res, pathname, ctx) {
       attendanceCutoffHour: school?.attendance_cutoff_hour || 18,
       academicYears: years,
       user: session.user,
-      landingUrl: getLandingRouteForUser(session.user)
+      landingUrl: withBase(getLandingRouteForUser(session.user))
     });
   }
 
@@ -121,14 +124,14 @@ async function handleAuthRoutes(req, res, pathname, ctx) {
 
     const userRow = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
     const safeUser = sanitizeUser(userRow);
-    const { csrfToken } = createSessionForUser(db, req, res, hmacSecret, userRow, '2026-27', false);
+    const { csrfToken } = createSessionForUser(db, req, res, hmacSecret, userRow, '2026-27', false, cookiePath);
     recordAuditLog(db, req, safeUser, 'PRINCIPAL_SETUP', empId, `Initial Principal workspace configured for ${schoolName}`);
 
     return sendJson(res, 201, {
       user: safeUser,
       csrfToken,
       academicYear: '2026-27',
-      landingUrl: '/dashboard.html'
+      landingUrl: withBase('/dashboard.html')
     });
   }
 
@@ -174,14 +177,14 @@ async function handleAuthRoutes(req, res, pathname, ctx) {
 
     const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(userRow.id);
     const safeUser = sanitizeUser(updated);
-    const { csrfToken } = createSessionForUser(db, req, res, hmacSecret, updated, '2026-27', false);
+    const { csrfToken } = createSessionForUser(db, req, res, hmacSecret, updated, '2026-27', false, cookiePath);
     recordAuditLog(db, req, safeUser, 'ACCOUNT_ACTIVATED', safeUser.empId, 'Account activated with personal password');
 
     return sendJson(res, 200, {
       user: safeUser,
       csrfToken,
       academicYear: '2026-27',
-      landingUrl: getLandingRouteForUser(safeUser)
+      landingUrl: withBase(getLandingRouteForUser(safeUser))
     });
   }
 
@@ -243,14 +246,14 @@ async function handleAuthRoutes(req, res, pathname, ctx) {
     const chosenYear = validYear ? validYear.code : '2026-27';
 
     const safeUser = sanitizeUser(userRow);
-    const { csrfToken } = createSessionForUser(db, req, res, hmacSecret, userRow, chosenYear, rememberDevice);
+    const { csrfToken } = createSessionForUser(db, req, res, hmacSecret, userRow, chosenYear, rememberDevice, cookiePath);
     recordAuditLog(db, req, safeUser, 'LOGIN_SUCCESS', safeUser.empId, `Signed in for AY ${chosenYear}`);
 
     return sendJson(res, 200, {
       user: safeUser,
       csrfToken,
       academicYear: chosenYear,
-      landingUrl: getLandingRouteForUser(safeUser)
+      landingUrl: withBase(getLandingRouteForUser(safeUser))
     });
   }
 
@@ -275,7 +278,7 @@ async function handleAuthRoutes(req, res, pathname, ctx) {
     if (!requireAuth(req, res, ctx)) return true;
     db.prepare('DELETE FROM sessions WHERE id = ?').run(session.sessionId);
     recordAuditLog(db, req, session.user, 'LOGOUT', session.user.empId, 'User signed out');
-    res.setHeader('Set-Cookie', `${SESSION_COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`);
+    res.setHeader('Set-Cookie', `${SESSION_COOKIE_NAME}=; Path=${cookiePath}; Max-Age=0; HttpOnly; SameSite=Lax`);
     res.setHeader('Clear-Site-Data', '"cookies"');
     return sendJson(res, 200, { loggedOut: true });
   }

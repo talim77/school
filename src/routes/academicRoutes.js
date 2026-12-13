@@ -1,11 +1,13 @@
 'use strict';
 
 const { generateRandomHex, sanitizeText } = require('../security/crypto');
-const { requireAuth, requirePermission, recordAuditLog } = require('../middleware/auth');
+const { requireAuth, hasPermission, requirePermission, recordAuditLog } = require('../middleware/auth');
 const { sendJson, readJsonBody } = require('./helpers');
 
+const VALID_DAYS = ['MON-SAT', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+
 /**
- * Full-WebApp Foundation APIs for Screen #6 & #13:
+ * Full-WebApp APIs for Screen #6 & #13:
  * Academic Structure & Strict 4-Way Session/Teacher/Subject/Class Conflict Lock.
  */
 async function handleAcademicRoutes(req, res, pathname, ctx) {
@@ -19,7 +21,8 @@ async function handleAcademicRoutes(req, res, pathname, ctx) {
     const urlObj = new URL(req.url, 'http://localhost');
     const ay = session.academicYear || '2026-27';
     const sessionNum = Math.min(8, Math.max(1, Number(urlObj.searchParams.get('session') || 1)));
-    const day = sanitizeText(urlObj.searchParams.get('day') || 'MON-SAT', 16);
+    const rawDay = sanitizeText(urlObj.searchParams.get('day') || 'MON-SAT', 16).toUpperCase();
+    const day = VALID_DAYS.includes(rawDay) ? rawDay : 'MON-SAT';
 
     const teachers = db.prepare(`
       SELECT id, emp_id, name, specialty_subject
@@ -28,7 +31,7 @@ async function handleAcademicRoutes(req, res, pathname, ctx) {
     const classes = db.prepare('SELECT id, display_name, room FROM classes ORDER BY display_name ASC').all();
     const subjects = db.prepare('SELECT id, name, code FROM subjects ORDER BY name ASC').all();
     const allocations = db.prepare(`
-      SELECT a.*, s.name AS subject_name, c.display_name AS class_name, u.name AS teacher_name
+      SELECT a.*, s.name AS subject_name, c.display_name AS class_name, c.room AS class_room, u.name AS teacher_name
       FROM session_allocations a
       JOIN subjects s ON s.id = a.subject_id
       JOIN classes c ON c.id = a.class_id
@@ -40,6 +43,7 @@ async function handleAcademicRoutes(req, res, pathname, ctx) {
       academicYear: ay,
       sessionNumber: sessionNum,
       dayOfWeek: day,
+      canEdit: hasPermission(session.user, 'academic', 'edit'),
       teachers,
       classes,
       subjects,
@@ -54,7 +58,8 @@ async function handleAcademicRoutes(req, res, pathname, ctx) {
 
     const body = await readJsonBody(req);
     const ay = session.academicYear || '2026-27';
-    const day = sanitizeText(body.dayOfWeek || 'MON-SAT', 16);
+    const rawDay = sanitizeText(body.dayOfWeek || 'MON-SAT', 16).toUpperCase();
+    const day = VALID_DAYS.includes(rawDay) ? rawDay : 'MON-SAT';
     const sessionNum = Number(body.sessionNumber);
     const classId = sanitizeText(body.classId, 40);
     const subjectId = sanitizeText(body.subjectId, 40);
@@ -62,6 +67,13 @@ async function handleAcademicRoutes(req, res, pathname, ctx) {
 
     if (!Number.isInteger(sessionNum) || sessionNum < 1 || sessionNum > 8 || !classId || !subjectId || !teacherEmpId) {
       return sendJson(res, 400, { error: 'Session (1-8), Class, Subject, and Teacher are required.' });
+    }
+
+    const clsRow = db.prepare('SELECT id, display_name FROM classes WHERE id = ?').get(classId);
+    const subRow = db.prepare('SELECT id, name FROM subjects WHERE id = ?').get(subjectId);
+    const teacherRow = db.prepare("SELECT id, emp_id, name FROM users WHERE emp_id = ? AND role = 'teacher' AND active = 1").get(teacherEmpId);
+    if (!clsRow || !subRow || !teacherRow) {
+      return sendJson(res, 400, { error: 'Invalid Class, Subject, or active Teacher selected.' });
     }
 
     const teacherConflict = db.prepare(`
@@ -102,8 +114,33 @@ async function handleAcademicRoutes(req, res, pathname, ctx) {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `).run(id, ay, day, sessionNum, classId, subjectId, teacherEmpId, new Date().toISOString());
 
-    recordAuditLog(db, req, session.user, 'SESSION_ALLOCATED', `Session ${sessionNum}`, `${classId} -> ${subjectId} by ${teacherEmpId}`);
+    recordAuditLog(db, req, session.user, 'SESSION_ALLOCATED', `Session ${sessionNum} (${day})`, `${clsRow.display_name} -> ${subRow.name} by ${teacherRow.name} (${teacherEmpId})`);
     return sendJson(res, 201, { id });
+  }
+
+  // DELETE /api/academic/allocate/:id — unassign a class slot
+  const delMatch = pathname.match(/^\/api\/academic\/allocate\/([a-zA-Z0-9_-]+)$/);
+  if (req.method === 'DELETE' && delMatch) {
+    if (!requireAuth(req, res, ctx)) return true;
+    if (!requirePermission(res, session.user, 'academic', 'edit')) return true;
+
+    const allocId = delMatch[1];
+    const ay = session.academicYear || '2026-27';
+    const existing = db.prepare(`
+      SELECT a.*, c.display_name AS class_name, s.name AS subject_name
+      FROM session_allocations a
+      JOIN classes c ON c.id = a.class_id
+      JOIN subjects s ON s.id = a.subject_id
+      WHERE a.id = ? AND a.academic_year = ?
+    `).get(allocId, ay);
+
+    if (!existing) {
+      return sendJson(res, 404, { error: 'Session allocation not found' });
+    }
+
+    db.prepare('DELETE FROM session_allocations WHERE id = ?').run(allocId);
+    recordAuditLog(db, req, session.user, 'SESSION_UNASSIGNED', `Session ${existing.session_number} (${existing.day_of_week})`, `${existing.class_name} (${existing.subject_name}) freed ${existing.teacher_emp_id}`);
+    return sendJson(res, 200, { deleted: true, id: allocId });
   }
 
   return false;

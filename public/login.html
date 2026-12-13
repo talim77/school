@@ -7,13 +7,13 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <title>St. Xavier Public School — VidyaOS Login</title>
-  <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="icon" type="image/svg+xml" href="/icons/vidyaos-crest.svg">
-  <script src="/js/theme-init.js"></script>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="icons/vidyaos-crest.svg">
+  <script src="js/theme-init.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="css/styles.css">
 </head>
 <body class="font-body antialiased bg-background text-on-background dark:bg-inverse-surface dark:text-slate-100 min-h-screen flex">
   <div class="w-full min-h-screen grid grid-cols-1 lg:grid-cols-12">
@@ -22,7 +22,7 @@
     <section class="lg:col-span-5 relative overflow-hidden bg-gradient-to-br from-[#3730A3] via-[#312E81] to-[#1E1B4B] text-white p-8 sm:p-10 lg:p-14 flex flex-col justify-between" aria-label="School Information">
       <div class="relative z-10 flex items-center gap-4">
         <div class="w-12 h-12 rounded-lg bg-white/15 border border-white/20 flex items-center justify-center shadow-sm shrink-0">
-          <img src="/icons/vidyaos-crest.svg" alt="School Crest" class="w-9 h-9 rounded">
+          <img src="icons/vidyaos-crest.svg" alt="School Crest" class="w-9 h-9 rounded">
         </div>
         <div>
           <span class="text-xs font-semibold uppercase tracking-widest text-indigo-200 block">VidyaOS Workspace</span>
@@ -91,7 +91,7 @@
           <div id="authAlert" role="alert" aria-live="polite" class="hidden mb-5 p-3 rounded-lg text-xs font-medium border"></div>
 
           <!-- Panel 1: First-Time Principal Setup (Shown only when 0 Principals exist) -->
-          <form id="setupForm" class="hidden space-y-4" method="POST" action="/api/auth/setup" aria-labelledby="setupHeading">
+          <form id="setupForm" class="hidden space-y-4" method="POST" action="api/auth/setup" aria-labelledby="setupHeading">
             <div>
               <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-primary dark:bg-indigo-950 dark:text-primary-fixed mb-2">First-Time Workspace Setup</span>
               <h3 id="setupHeading" class="text-xl font-bold font-headline text-slate-900 dark:text-white">Create Principal (Admin) Account</h3>
@@ -130,7 +130,7 @@
           </form>
 
           <!-- Panel 2: Sign In Form -->
-          <form id="loginForm" class="space-y-5" method="POST" action="/api/auth/login" aria-labelledby="loginHeading">
+          <form id="loginForm" class="space-y-5" method="POST" action="api/auth/login" aria-labelledby="loginHeading">
             <div>
               <h3 id="loginHeading" class="text-2xl font-bold font-headline text-slate-900 dark:text-white tracking-tight">Sign in to your account</h3>
               <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">Enter your school credentials to access the workspace.</p>
@@ -176,7 +176,7 @@
           </form>
 
           <!-- Panel 3: Staff / Teacher First-Time Account Activation -->
-          <form id="activateForm" class="hidden space-y-4" method="POST" action="/api/auth/activate" aria-labelledby="activateHeading">
+          <form id="activateForm" class="hidden space-y-4" method="POST" action="api/auth/activate" aria-labelledby="activateHeading">
             <div>
               <h3 id="activateHeading" class="text-xl font-bold font-headline text-slate-900 dark:text-white">Activate Staff / Teacher Account</h3>
               <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Enter your Employee ID (e.g. EMP-104) and the one-time invite code issued by your Principal.</p>
@@ -221,9 +221,9 @@
     </div>
   </dialog>
 
-  <script src="/js/security.js"></script>
-  <script src="/js/offline-db.js"></script>
-  <script src="/js/app-shell.js"></script>
-  <script src="/js/login.js"></script>
+  <script src="js/security.js"></script>
+  <script src="js/offline-db.js"></script>
+  <script src="js/app-shell.js"></script>
+  <script src="js/login.js"></script>
 </body>
 </html>

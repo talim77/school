@@ -1,4 +1,4 @@
-# Security Policy (`talim77/vidyaos-school-erp`)
+# Security Policy (`talim77/school`)
 
 All security controls from `@talim77/portfolio` are enforced across **VidyaOS School ERP**:
 

@@ -205,7 +205,7 @@
 
     if (state.user.role === 'staff' && !state.user.permissions?.fees?.view) {
       App.showToast('You do not have permission to view Fees & Billing.', true);
-      window.location.href = '/dashboard.html';
+      window.location.href = App.url('/dashboard.html');
       return;
     }
 

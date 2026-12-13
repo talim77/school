@@ -7,11 +7,12 @@ const os = require('node:os');
 const path = require('node:path');
 const { createAppServer } = require('../server');
 
-async function startTestServer() {
+async function startTestServer(extraOptions = {}) {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vidyaos-test-'));
   const server = createAppServer({
     dataDir: tmpDir,
-    dbPath: path.join(tmpDir, 'test.db')
+    dbPath: path.join(tmpDir, 'test.db'),
+    ...extraOptions
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address();
@@ -332,6 +333,252 @@ test('Academic 4-way composite lock rejects double-booked teacher or class in sa
       body: { sessionNumber: 3, classId: 'cls_6b', subjectId: 'sub_math', teacherEmpId: 'EMP-108' }
     });
     assert.equal(okSession3.status, 201);
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('Base path /school mounting, redirects, scoped cookies, and prefixed API URLs', async () => {
+  const env = await startTestServer({ basePath: '/school' });
+  try {
+    const anon = new ClientJar(env.baseUrl);
+
+    // Unmounted root returns 404
+    const rootRes = await anon.req('/');
+    assert.equal(rootRes.status, 404);
+
+    // /school and /school/ redirect to /school/login.html when unauthenticated
+    const mountRes = await anon.req('/school');
+    assert.equal(mountRes.status, 302);
+    assert.equal(mountRes.headers.get('location'), '/school/login.html');
+
+    const slashRes = await anon.req('/school/');
+    assert.equal(slashRes.status, 302);
+    assert.equal(slashRes.headers.get('location'), '/school/login.html');
+
+    // Static assets and HTML load under /school/
+    const loginHtml = await anon.req('/school/login.html');
+    assert.equal(loginHtml.status, 200);
+    assert.ok(loginHtml.data.includes('src="js/app-shell.js"'));
+    assert.ok(loginHtml.data.includes('href="css/styles.css"'));
+
+    const cssRes = await anon.req('/school/css/styles.css');
+    assert.equal(cssRes.status, 200);
+
+    // API under /school/api/* works and returns prefixed landingUrl and Path=/school cookie
+    const admin = new ClientJar(env.baseUrl);
+    const setupRes = await admin.req('/school/api/auth/setup', {
+      method: 'POST',
+      body: {
+        name: 'Principal Iyer',
+        empId: 'EMP-1001',
+        email: 'principal@stxavier.edu.in',
+        password: 'PrincipalPassword#123'
+      }
+    });
+    assert.equal(setupRes.status, 201);
+    assert.equal(setupRes.data.landingUrl, '/school/dashboard.html');
+
+    const setCookieHeader = setupRes.headers.get('set-cookie') || '';
+    assert.ok(setCookieHeader.includes('Path=/school'));
+
+    // Authenticated /school redirects to /school/dashboard.html
+    const authedMount = await admin.req('/school');
+    assert.equal(authedMount.status, 302);
+    assert.equal(authedMount.headers.get('location'), '/school/dashboard.html');
+
+    // Search URLs are prefixed with /school
+    const searchRes = await admin.req('/school/api/search?q=2024-0814');
+    assert.equal(searchRes.status, 200);
+    assert.ok(searchRes.data.results[0].url.startsWith('/school/fees.html?adm='));
+
+    // All Batch 2 pages & JS load under /school/ with strict CSP
+    for (const page of ['/school/academic.html', '/school/approvals.html', '/school/notices.html', '/school/marks.html', '/school/homework.html']) {
+      const pageRes = await anon.req(page);
+      assert.equal(pageRes.status, 200, `Expected 200 for ${page}`);
+      assert.ok(pageRes.headers.get('content-security-policy').includes("script-src 'self'"));
+    }
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('Batch 2 RBAC & Security: Academic unassign, Notices scoping, Marks publish lock, and Homework magic-byte upload', async () => {
+  const env = await startTestServer();
+  try {
+    const admin = new ClientJar(env.baseUrl);
+    await admin.req('/api/auth/setup', {
+      method: 'POST',
+      body: {
+        name: 'Principal Iyer',
+        empId: 'EMP-1001',
+        email: 'principal@stxavier.edu.in',
+        password: 'PrincipalPassword#123'
+      }
+    });
+
+    // Activate Staff Anita (has notices.publish=true) and Meera (notices.publish=false, academic.view=true, academic.edit=false)
+    const meeraInv = await admin.req('/api/users/usr_meera/invite', { method: 'POST', body: {} });
+    const meera = new ClientJar(env.baseUrl);
+    await meera.req('/api/auth/activate', {
+      method: 'POST',
+      body: { identifier: 'EMP-112', inviteCode: meeraInv.data.oneTimeInviteCode, newPassword: 'MeeraPassword#2026' }
+    });
+
+    // Activate Teacher Rahul (assigned cls_8a, cls_8b, cls_9a; NOT cls_10a)
+    const rahulInv = await admin.req('/api/users/usr_rahul/invite', { method: 'POST', body: {} });
+    const teacher = new ClientJar(env.baseUrl);
+    await teacher.req('/api/auth/activate', {
+      method: 'POST',
+      body: { identifier: 'EMP-108', inviteCode: rahulInv.data.oneTimeInviteCode, newPassword: 'RahulPassword#2026' }
+    });
+
+    // 1. Academic Matrix: Meera (academic.view=true, edit=false) can GET, gets 403 on POST/DELETE; Admin can DELETE
+    assert.equal((await meera.req('/api/academic/session-matrix?session=2')).status, 200);
+    assert.equal((await meera.req('/api/academic/allocate', {
+      method: 'POST',
+      body: { sessionNumber: 2, classId: 'cls_5a', subjectId: 'sub_math', teacherEmpId: 'EMP-108' }
+    })).status, 403);
+    assert.equal((await teacher.req('/api/academic/session-matrix?session=2')).status, 403);
+
+    const allocOk = await admin.req('/api/academic/allocate', {
+      method: 'POST',
+      body: { sessionNumber: 2, classId: 'cls_5a', subjectId: 'sub_math', teacherEmpId: 'EMP-108' }
+    });
+    assert.equal(allocOk.status, 201);
+    const delAlloc = await admin.req(`/api/academic/allocate/${allocOk.data.id}`, { method: 'DELETE' });
+    assert.equal(delAlloc.status, 200);
+
+    // 2. Approvals Queue: strictly Principal-only
+    assert.equal((await meera.req('/api/approvals')).status, 403);
+    assert.equal((await teacher.req('/api/approvals')).status, 403);
+    const adminApprovals = await admin.req('/api/approvals?status=Pending');
+    assert.equal(adminApprovals.status, 200);
+    assert.ok(adminApprovals.data.pendingCount >= 3);
+
+    // 3. Notices: Meera lacks notices.publish -> 403 on POST; Teacher only sees teacher-scoped circulars
+    assert.equal((await meera.req('/api/notices', {
+      method: 'POST',
+      body: { title: 'Test Notice', body: 'Unauthorized test body', audiences: ['All Teachers'] }
+    })).status, 403);
+
+    const adminPostNotice = await admin.req('/api/notices', {
+      method: 'POST',
+      body: {
+        title: 'Staff Only Payroll Circular',
+        body: 'Payroll verification closes Friday.',
+        category: 'Academic',
+        priority: 'Normal',
+        audiences: ['Office Staff']
+      }
+    });
+    assert.equal(adminPostNotice.status, 201);
+
+    const teacherNotices = await teacher.req('/api/notices');
+    assert.equal(teacherNotices.status, 200);
+    assert.ok(teacherNotices.data.notices.every((n) => n.audience !== 'staff' && n.audience !== 'parents'));
+    assert.equal((await teacher.req(`/api/notices/${adminPostNotice.data.id}/view`, { method: 'POST', body: {} })).status, 403);
+
+    const pinRes = await admin.req(`/api/notices/${adminPostNotice.data.id}/pin`, { method: 'POST', body: {} });
+    assert.equal(pinRes.status, 200);
+    assert.equal(pinRes.data.isPinned, true);
+    const archRes = await admin.req(`/api/notices/${adminPostNotice.data.id}/archive`, { method: 'POST', body: {} });
+    assert.equal(archRes.status, 200);
+
+    // 4. Marks Entry: Row-level scoping + validation + Principal publish lock (423)
+    assert.equal((await teacher.req('/api/marks?classId=cls_10a')).status, 403);
+    assert.equal((await meera.req('/api/marks?classId=cls_8a')).status, 403);
+
+    const marks8b = await teacher.req('/api/marks?classId=cls_8b&subjectId=sub_math&term=Mid-Term');
+    assert.equal(marks8b.status, 200);
+    const roster8b = marks8b.data.workspace.roster;
+    assert.ok(roster8b.length > 0);
+
+    // Out-of-range theory marks (>80) must be rejected with 400
+    const badMarks = await teacher.req('/api/marks/save', {
+      method: 'POST',
+      body: {
+        classId: 'cls_8b',
+        subjectId: 'sub_math',
+        term: 'Mid-Term',
+        entries: [{ studentId: roster8b[0].studentId, theoryMarks: 95, practicalMarks: 15, isAbsent: false }]
+      }
+    });
+    assert.equal(badMarks.status, 400);
+
+    // Save valid marks for all students in cls_8b & submit for Principal publish
+    const validEntries = roster8b.map((s) => ({
+      studentId: s.studentId,
+      theoryMarks: 70,
+      practicalMarks: 18,
+      isAbsent: false,
+      remark: 'Good'
+    }));
+    const submitMarks = await teacher.req('/api/marks/submit', {
+      method: 'POST',
+      body: { classId: 'cls_8b', subjectId: 'sub_math', term: 'Mid-Term', entries: validEntries }
+    });
+    assert.equal(submitMarks.status, 200);
+    assert.equal(submitMarks.data.workflowStatus, 'Submitted');
+
+    // Principal approves the marks_publish request -> Published & locked (423) for Teacher
+    const pendingList = await admin.req('/api/approvals?status=Pending');
+    const marksReq = pendingList.data.approvals.find((a) => a.type === 'marks_publish');
+    assert.ok(marksReq);
+    const pubDec = await admin.req(`/api/approvals/${marksReq.id}/decision`, {
+      method: 'POST',
+      body: { decision: 'Approved' }
+    });
+    assert.equal(pubDec.status, 200);
+
+    const lockedMarks = await teacher.req('/api/marks/save', {
+      method: 'POST',
+      body: { classId: 'cls_8b', subjectId: 'sub_math', term: 'Mid-Term', entries: validEntries }
+    });
+    assert.equal(lockedMarks.status, 423);
+
+    // 5. Homework & Uploader: Class scoping + Magic-byte validation + Secure download
+    assert.equal((await teacher.req('/api/homework?classId=cls_10a')).status, 403);
+    const spoofedPdf = await teacher.req('/api/homework', {
+      method: 'POST',
+      body: {
+        classId: 'cls_8a',
+        subjectId: 'sub_math',
+        assignmentType: 'Daily Homework',
+        title: 'Spoofed File Test',
+        dueDate: '28/12/2026',
+        instructions: 'Test',
+        attachment: {
+          fileName: 'evil.pdf',
+          base64Data: Buffer.from('<html><script>alert(1)</script></html>').toString('base64')
+        }
+      }
+    });
+    assert.equal(spoofedPdf.status, 400);
+
+    const realPdfB64 = Buffer.from('%PDF-1.4\n%TestPDF\n').toString('base64');
+    const hwOk = await teacher.req('/api/homework', {
+      method: 'POST',
+      body: {
+        classId: 'cls_8a',
+        subjectId: 'sub_math',
+        assignmentType: 'Chapter Notes / PDF',
+        title: 'Trigonometry Notes',
+        dueDate: '29/12/2026',
+        instructions: 'Read chapter 8 notes.',
+        attachment: { fileName: 'trig_notes.pdf', base64Data: realPdfB64 }
+      }
+    });
+    assert.equal(hwOk.status, 201);
+    assert.ok(hwOk.data.attachmentId);
+
+    const dlRes = await teacher.req(`/api/homework/files/${hwOk.data.attachmentId}`);
+    assert.equal(dlRes.status, 200);
+    assert.ok(dlRes.headers.get('content-disposition').includes('attachment;'));
+    assert.equal(dlRes.headers.get('x-content-type-options'), 'nosniff');
+
+    const delHw = await teacher.req(`/api/homework/${hwOk.data.id}`, { method: 'DELETE' });
+    assert.equal(delHw.status, 200);
   } finally {
     await env.cleanup();
   }
