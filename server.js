@@ -15,12 +15,18 @@ const { sendJson, getClientIp } = require('./src/routes/helpers');
 const { handleAuthRoutes, getLandingRouteForUser } = require('./src/routes/authRoutes');
 const { handleDashboardRoutes } = require('./src/routes/dashboardRoutes');
 const { handleRolesRoutes } = require('./src/routes/rolesRoutes');
+const { handleStudentsRoutes } = require('./src/routes/studentsRoutes');
 const { handleFeesRoutes } = require('./src/routes/feesRoutes');
 const { handleAttendanceRoutes } = require('./src/routes/attendanceRoutes');
 const { handleAcademicRoutes } = require('./src/routes/academicRoutes');
 const { handleNoticesRoutes } = require('./src/routes/noticesRoutes');
 const { handleMarksRoutes } = require('./src/routes/marksRoutes');
 const { handleHomeworkRoutes } = require('./src/routes/homeworkRoutes');
+const { handleProfileRoutes } = require('./src/routes/profileRoutes');
+const { handleSettingsRoutes } = require('./src/routes/settingsRoutes');
+const { handleDirectoryRoutes } = require('./src/routes/directoryRoutes');
+const { handleTimetableRoutes } = require('./src/routes/timetableRoutes');
+const { handleNotificationsRoutes } = require('./src/routes/notificationsRoutes');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -40,13 +46,22 @@ const ROUTE_ALIASES = {
   '/login': 'login.html',
   '/dashboard': 'dashboard.html',
   '/roles': 'roles.html',
+  '/students': 'students.html',
   '/fees': 'fees.html',
   '/attendance': 'attendance.html',
   '/academic': 'academic.html',
   '/approvals': 'approvals.html',
   '/notices': 'notices.html',
   '/marks': 'marks.html',
-  '/homework': 'homework.html'
+  '/homework': 'homework.html',
+  '/profile': 'profile.html',
+  '/settings': 'settings.html',
+  '/staff-dashboard': 'staff-dashboard.html',
+  '/directory': 'directory.html',
+  '/timetable': 'timetable.html',
+  '/teacher-dashboard': 'teacher-dashboard.html',
+  '/teacher-timetable': 'teacher-timetable.html',
+  '/notifications': 'notifications.html'
 };
 
 function normalizeBasePath(raw) {
@@ -178,12 +193,18 @@ function createAppServer(options = {}) {
         handleAuthRoutes,
         handleDashboardRoutes,
         handleRolesRoutes,
+        handleStudentsRoutes,
         handleFeesRoutes,
         handleAttendanceRoutes,
         handleAcademicRoutes,
         handleNoticesRoutes,
         handleMarksRoutes,
-        handleHomeworkRoutes
+        handleHomeworkRoutes,
+        handleProfileRoutes,
+        handleSettingsRoutes,
+        handleDirectoryRoutes,
+        handleTimetableRoutes,
+        handleNotificationsRoutes
       ];
 
       for (const handler of handlers) {

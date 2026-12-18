@@ -7,11 +7,11 @@ const { formatTodayDDMMYYYY } = require('../db/seed');
 
 const VALID_CATEGORIES = ['Academic', 'Exam Schedule', 'Holiday', 'Fee Reminder', 'Urgent Alert'];
 const VALID_PRIORITIES = ['Normal', 'Urgent Pin'];
-const VALID_AUDIENCES = ['All Teachers', 'Office Staff', 'Class 8-A Parents'];
+const VALID_AUDIENCES = ['All Teachers', 'Office Staff', 'All Parents'];
 
 function normalizeAudienceBucket(audiences) {
   if (audiences.includes('All Teachers') && audiences.includes('Office Staff')) return 'all';
-  if (audiences.includes('Class 8-A Parents') && audiences.length === 1) return 'parents';
+  if (audiences.includes('All Parents') && audiences.length === 1) return 'parents';
   if (audiences.includes('Office Staff') && !audiences.includes('All Teachers')) return 'staff';
   if (audiences.includes('All Teachers') && !audiences.includes('Office Staff')) return 'teachers';
   return 'all';
@@ -61,7 +61,7 @@ async function handleNoticesRoutes(req, res, pathname, ctx) {
       if (audienceFilter && audienceFilter !== 'all') {
         if (audienceFilter === 'teachers' && n.audience !== 'teachers' && !audList.includes('All Teachers')) return false;
         if (audienceFilter === 'staff' && n.audience !== 'staff' && !audList.includes('Office Staff')) return false;
-        if (audienceFilter === 'parents' && n.audience !== 'parents' && !audList.includes('Class 8-A Parents')) return false;
+        if (audienceFilter === 'parents' && n.audience !== 'parents' && !audList.includes('All Parents')) return false;
       }
 
       if (q) {

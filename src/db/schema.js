@@ -74,7 +74,8 @@ function initSchema(db) {
       section TEXT NOT NULL,
       display_name TEXT NOT NULL UNIQUE,
       room TEXT NOT NULL DEFAULT '',
-      class_teacher_emp_id TEXT NOT NULL DEFAULT ''
+      class_teacher_emp_id TEXT NOT NULL DEFAULT '',
+      sort_order INTEGER NOT NULL DEFAULT 0
     );
 
     CREATE TABLE IF NOT EXISTS subjects (
@@ -107,6 +108,10 @@ function initSchema(db) {
       class_id TEXT NOT NULL REFERENCES classes(id),
       father_name TEXT NOT NULL,
       father_phone TEXT NOT NULL,
+      admission_date TEXT NOT NULL DEFAULT '',
+      admission_type TEXT NOT NULL DEFAULT 'New Admission',
+      previous_school TEXT NOT NULL DEFAULT '',
+      gender TEXT NOT NULL DEFAULT '',
       academic_year TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'Active'
     );
@@ -280,6 +285,55 @@ function initSchema(db) {
       active INTEGER NOT NULL DEFAULT 0
     );
 
+    -- Batch 3: School System Modules, Teacher Leaves, and Smart Substitution Manager
+    CREATE TABLE IF NOT EXISTS system_modules (
+      key TEXT PRIMARY KEY,
+      label TEXT NOT NULL,
+      description TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'Core Operations',
+      phase TEXT NOT NULL DEFAULT 'Phase 1',
+      enabled INTEGER NOT NULL DEFAULT 1,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS teacher_leaves (
+      id TEXT PRIMARY KEY,
+      teacher_emp_id TEXT NOT NULL,
+      teacher_name TEXT NOT NULL,
+      leave_date TEXT NOT NULL,
+      leave_type TEXT NOT NULL CHECK (leave_type IN ('Casual Leave', 'Medical Leave', 'Duty / Exam Leave', 'Half-Day')),
+      reason TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Approved', 'Rejected', 'Cancelled')),
+      approval_id TEXT NOT NULL DEFAULT '',
+      decided_by TEXT NOT NULL DEFAULT '',
+      decided_at TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS substitutions (
+      id TEXT PRIMARY KEY,
+      academic_year TEXT NOT NULL,
+      sub_date TEXT NOT NULL,
+      day_of_week TEXT NOT NULL DEFAULT 'MON-SAT',
+      session_number INTEGER NOT NULL CHECK (session_number BETWEEN 1 AND 8),
+      class_id TEXT NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+      subject_id TEXT NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+      absent_teacher_emp_id TEXT NOT NULL,
+      substitute_teacher_emp_id TEXT NOT NULL,
+      reason TEXT NOT NULL DEFAULT '',
+      assigned_by_emp_id TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      UNIQUE (academic_year, sub_date, session_number, substitute_teacher_emp_id),
+      UNIQUE (academic_year, sub_date, session_number, class_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS notification_reads (
+      alert_id TEXT NOT NULL,
+      user_emp_id TEXT NOT NULL,
+      read_at TEXT NOT NULL,
+      PRIMARY KEY (alert_id, user_emp_id)
+    );
+
     -- Enforce immutability of issued fee receipts and audit logs at the database layer
     CREATE TRIGGER IF NOT EXISTS prevent_fee_receipt_delete
     BEFORE DELETE ON fee_receipts
@@ -317,6 +371,11 @@ function initSchema(db) {
   ensureColumn(db, 'notices', 'is_pinned', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn(db, 'notices', 'is_archived', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn(db, 'notices', 'view_count', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn(db, 'classes', 'sort_order', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn(db, 'students', 'admission_date', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn(db, 'students', 'admission_type', "TEXT NOT NULL DEFAULT 'New Admission'");
+  ensureColumn(db, 'students', 'previous_school', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn(db, 'students', 'gender', "TEXT NOT NULL DEFAULT ''");
 }
 
 function ensureColumn(db, tableName, colName, colDef) {

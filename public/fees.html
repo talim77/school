@@ -68,7 +68,7 @@
       <section class="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-outline-variant/30 dark:border-slate-800 p-5 space-y-4" aria-label="Student Lookup">
         <search class="relative">
           <label for="studentLookupInput" class="visually-hidden">Search student by Admission Number, Name, or Father Phone</label>
-          <input id="studentLookupInput" type="search" autocomplete="off" placeholder="Search by Admission No., Student Name, or Father Phone (e.g. 2024-0814)..." class="w-full px-4 py-3 rounded-lg bg-surface-container-low dark:bg-slate-950 text-on-surface dark:text-white text-sm border border-outline-variant/50 dark:border-slate-700">
+          <input id="studentLookupInput" type="search" autocomplete="off" placeholder="Search by Admission No., Student Name, or Father Phone (e.g. ADM-2026-001 or Student-1)..." class="w-full px-4 py-3 rounded-lg bg-surface-container-low dark:bg-slate-950 text-on-surface dark:text-white text-sm border border-outline-variant/50 dark:border-slate-700">
           <div id="studentSearchDropdown" class="hidden absolute left-0 right-0 mt-1 rounded-lg bg-white dark:bg-slate-900 border border-outline-variant/50 dark:border-slate-700 shadow-lg divide-y divide-outline-variant/20 z-30 max-h-60 overflow-y-auto"></div>
         </search>
 
@@ -89,10 +89,13 @@
         <div class="lg:col-span-7 bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-outline-variant/30 dark:border-slate-800 overflow-hidden">
           <div class="px-6 py-4 flex items-center justify-between bg-surface-container-low/60 dark:bg-slate-950/50 border-b border-outline-variant/30 dark:border-slate-800">
             <div>
-              <h1 class="text-base font-bold font-headline text-on-surface dark:text-white">Fee Heads &amp; Pending Dues Ledger</h1>
-              <p class="text-xs text-on-surface-variant dark:text-slate-400 mt-0.5">Select pending installments to include in this receipt</p>
+              <h1 class="text-base font-bold font-headline text-on-surface dark:text-white">School Fee Heads &amp; Pending Dues Ledger</h1>
+              <p class="text-xs text-on-surface-variant dark:text-slate-400 mt-0.5">Admission, Annual School, Lab, Library &amp; Exam Fees (No Tuition Fee)</p>
             </div>
-            <span id="pendingCountPill" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-primary-container text-on-primary-container">0 Pending</span>
+            <div class="flex items-center gap-2">
+              <button id="openAddFeeHeadBtn" type="button" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-primary dark:text-primary-fixed border border-outline-variant/50 dark:border-slate-700 hover:bg-secondary-container">+ Add Fee Head</button>
+              <span id="pendingCountPill" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-primary-container text-on-primary-container">0 Pending</span>
+            </div>
           </div>
 
           <div tabindex="0" role="region" aria-label="Student Fee Items Table" class="table-scroll-region">
@@ -221,6 +224,35 @@
       <div class="flex justify-end gap-2">
         <button id="cancelDiscountBtn" type="button" class="px-4 py-2 rounded-lg border border-outline-variant dark:border-slate-700 text-xs font-semibold">Cancel</button>
         <button type="submit" class="px-4 py-2 rounded-lg bg-primary text-white text-xs font-semibold">Submit to Principal</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Add Non-Tuition School Fee Head Modal -->
+  <dialog id="addFeeHeadDialog" closedby="any" class="rounded-xl p-6 max-w-md w-full bg-white dark:bg-slate-900 text-on-surface dark:text-white border border-outline-variant/50 dark:border-slate-700 shadow-xl">
+    <form id="addFeeHeadForm" class="space-y-4">
+      <div class="flex items-center justify-between border-b border-outline-variant/30 dark:border-slate-800 pb-3">
+        <h3 class="text-base font-bold font-headline">Add School Fee Head</h3>
+        <button id="closeAddFeeHeadBtn" type="button" aria-label="Close" class="px-2 py-1 text-sm">&times;</button>
+      </div>
+      <p class="text-xs text-on-surface-variant dark:text-slate-400">Add Admission, Annual School, Exam, Lab, Transport, Library, or Sports fees. Tuition fees are not permitted.</p>
+      <div>
+        <label for="newFeeHeadName" class="block text-xs font-semibold uppercase mb-1">Fee Head Name</label>
+        <input id="newFeeHeadName" type="text" required maxlength="80" placeholder="e.g. Transport Fee / ID Card Fee" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label for="newFeeHeadAmount" class="block text-xs font-semibold uppercase mb-1">Amount (₹)</label>
+          <input id="newFeeHeadAmount" type="number" min="1" step="1" required placeholder="e.g. 1200" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+        </div>
+        <div>
+          <label for="newFeeHeadDue" class="block text-xs font-semibold uppercase mb-1">Due Date</label>
+          <input id="newFeeHeadDue" type="text" required placeholder="DD/MM/YYYY" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+        </div>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button id="cancelAddFeeHeadBtn" type="button" class="px-4 py-2 rounded-lg border border-outline-variant dark:border-slate-700 text-xs font-semibold">Cancel</button>
+        <button type="submit" class="px-4 py-2 rounded-lg bg-primary text-white text-xs font-semibold">Add to Student Ledger</button>
       </div>
     </form>
   </dialog>

@@ -59,8 +59,8 @@ async function handleRolesRoutes(req, res, pathname, ctx) {
     if (!requireAuth(req, res, ctx)) return true;
     if (!requireRole(res, session.user, ['admin'])) return true;
 
-    const rows = db.prepare('SELECT * FROM users ORDER BY role ASC, name ASC').all();
-    const classes = db.prepare('SELECT id, display_name FROM classes ORDER BY display_name ASC').all();
+    const rows = db.prepare('SELECT * FROM users ORDER BY role ASC, emp_id ASC, name ASC').all();
+    const classes = db.prepare('SELECT id, display_name FROM classes ORDER BY sort_order ASC, display_name ASC').all();
     return sendJson(res, 200, {
       users: rows.map(sanitizeUser),
       classes
@@ -166,8 +166,12 @@ async function handleRolesRoutes(req, res, pathname, ctx) {
       const classes = Array.isArray(body.assignedClasses)
         ? body.assignedClasses.filter((id) => validClassIds.has(id))
         : [];
-      db.prepare('UPDATE users SET assigned_classes_json = ? WHERE id = ?').run(JSON.stringify(classes), targetId);
-      recordAuditLog(db, req, session.user, 'TEACHER_CLASSES_UPDATED', target.emp_id, `Assigned ${classes.length} class(es) to ${target.name}`);
+      const specialty = body.specialtySubject !== undefined
+        ? sanitizeText(body.specialtySubject, 60)
+        : target.specialty_subject;
+      db.prepare('UPDATE users SET assigned_classes_json = ?, specialty_subject = ? WHERE id = ?')
+        .run(JSON.stringify(classes), specialty, targetId);
+      recordAuditLog(db, req, session.user, 'TEACHER_CLASSES_UPDATED', target.emp_id, `Assigned ${classes.length} class(es) & specialty "${specialty}" for ${target.name}`);
     }
 
     const updated = sanitizeUser(db.prepare('SELECT * FROM users WHERE id = ?').get(targetId));

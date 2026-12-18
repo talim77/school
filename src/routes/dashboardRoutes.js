@@ -23,6 +23,9 @@ async function handleDashboardRoutes(req, res, pathname, ctx) {
     const todayStr = formatTodayDDMMYYYY();
 
     const totalStudents = db.prepare("SELECT COUNT(*) AS cnt FROM students WHERE academic_year = ? AND status = 'Active'").get(ay).cnt;
+    const newAdmissions = db.prepare("SELECT COUNT(*) AS cnt FROM students WHERE academic_year = ? AND status = 'Active' AND admission_type = 'New Admission'").get(ay).cnt;
+    const totalClasses = db.prepare('SELECT COUNT(*) AS cnt FROM classes').get().cnt;
+    const totalTeachers = db.prepare("SELECT COUNT(*) AS cnt FROM users WHERE role = 'teacher' AND active = 1").get().cnt;
     const pendingDuesRow = db.prepare("SELECT COALESCE(SUM(amount - paid_amount), 0) AS due FROM fee_items WHERE academic_year = ? AND status != 'Paid'").get(ay);
     const todayReceipts = db.prepare('SELECT COALESCE(SUM(total_amount), 0) AS total FROM fee_receipts WHERE academic_year = ? AND issued_at LIKE ?').get(ay, `${todayStr}%`);
     const allReceiptsTotal = db.prepare('SELECT COALESCE(SUM(total_amount), 0) AS total FROM fee_receipts WHERE academic_year = ?').get(ay).total;
@@ -57,9 +60,9 @@ async function handleDashboardRoutes(req, res, pathname, ctx) {
       FROM classes c
       LEFT JOIN students s ON s.class_id = c.id AND s.academic_year = ?
       LEFT JOIN attendance_records a ON a.student_id = s.id AND a.attendance_date = ? AND a.academic_year = ?
-      GROUP BY c.id, c.display_name
+      GROUP BY c.id, c.display_name, c.sort_order
       HAVING total_students > 0
-      ORDER BY c.display_name
+      ORDER BY c.sort_order ASC, c.display_name ASC
     `).all(ay, todayStr, ay).map((row) => {
       const marked = row.present_count + row.absent_count;
       const pct = marked > 0 ? Number(((row.present_count / marked) * 100).toFixed(1)) : 100.0;
@@ -77,31 +80,131 @@ async function handleDashboardRoutes(req, res, pathname, ctx) {
       ? db.prepare('SELECT id, actor_emp_id, actor_name, actor_role, action, target, details, created_at FROM audit_logs ORDER BY rowid DESC LIMIT 8').all()
       : [];
 
-    const monthlySeries = [
-      { month: 'Apr', collectedL: 21.0, targetL: 22.0 },
-      { month: 'May', collectedL: 19.0, targetL: 20.0 },
-      { month: 'Jun', collectedL: 15.5, targetL: 15.0 },
-      { month: 'Jul', collectedL: 23.0, targetL: 22.5 },
-      { month: 'Aug', collectedL: 17.5, targetL: 18.8 },
-      { month: 'Sep', collectedL: 20.0, targetL: 20.0 },
-      { month: 'Oct', collectedL: Number((22.0 + allReceiptsTotal / 100000).toFixed(1)), targetL: 21.5 }
-    ];
+    const stageRows = db.prepare(`
+      SELECT
+        CASE
+          WHEN c.sort_order BETWEEN 1 AND 3 THEN 'Pre-Primary'
+          WHEN c.sort_order BETWEEN 4 AND 13 THEN 'Primary (1–5)'
+          WHEN c.sort_order BETWEEN 14 AND 16 THEN 'Middle (6–8)'
+          WHEN c.sort_order BETWEEN 17 AND 18 THEN 'Secondary (9–10)'
+          ELSE 'Sr. Secondary (11–12)'
+        END AS stage,
+        MIN(c.sort_order) AS stage_order,
+        COUNT(DISTINCT c.id) AS class_count,
+        COUNT(s.id) AS enrolled
+      FROM classes c
+      LEFT JOIN students s ON s.class_id = c.id AND s.academic_year = ? AND s.status = 'Active'
+      GROUP BY stage
+      ORDER BY stage_order ASC
+    `).all(ay);
+
+    const stageSeries = stageRows.map((row) => ({
+      stage: row.stage,
+      classCount: row.class_count,
+      enrolled: row.enrolled,
+      capacity: row.class_count * 30
+    }));
 
     return sendJson(res, 200, {
       academicYear: ay,
       today: todayStr,
       kpis: {
         totalStudents,
-        newAdmissions: 18,
+        newAdmissions,
+        totalClasses,
+        totalTeachers,
         todayAttendancePct: attendancePct,
         todayFeeCollection: todayReceipts.total,
         pendingDues: pendingDuesRow.due,
+        allReceiptsTotal,
         pendingApprovals: approvals.length
       },
-      monthlySeries,
+      stageSeries,
       approvals,
       classSummary,
       recentAudit
+    });
+  }
+
+  // GET /api/dashboard/staff-summary (Screen #13: Staff Operations Dashboard)
+  if (req.method === 'GET' && pathname === '/api/dashboard/staff-summary') {
+    if (!requireAuth(req, res, ctx)) return true;
+    if (!requireRole(res, session.user, ['staff', 'admin'])) return true;
+
+    const ay = session.academicYear || '2026-27';
+    const todayStr = formatTodayDDMMYYYY();
+    const user = session.user;
+    const canStudents = user.role === 'admin' || Boolean(user.permissions?.students?.view);
+    const canFees = user.role === 'admin' || Boolean(user.permissions?.fees?.view);
+    const canTimetable = user.role === 'admin' || Boolean(user.permissions?.timetable?.view);
+    const canNotices = user.role === 'admin' || Boolean(user.permissions?.notices?.view);
+
+    const totalStudents = canStudents
+      ? db.prepare("SELECT COUNT(*) AS cnt FROM students WHERE academic_year = ? AND status = 'Active'").get(ay).cnt
+      : 0;
+    const newAdmissions = canStudents
+      ? db.prepare("SELECT COUNT(*) AS cnt FROM students WHERE academic_year = ? AND status = 'Active' AND admission_type = 'New Admission'").get(ay).cnt
+      : 0;
+
+    const todayFeeRow = canFees
+      ? db.prepare('SELECT COUNT(*) AS cnt, COALESCE(SUM(total_amount), 0) AS total FROM fee_receipts WHERE academic_year = ? AND issued_at LIKE ?').get(ay, `${todayStr}%`)
+      : { cnt: 0, total: 0 };
+    const pendingDues = canFees
+      ? db.prepare("SELECT COALESCE(SUM(amount - paid_amount), 0) AS due FROM fee_items WHERE academic_year = ? AND status != 'Paid'").get(ay).due
+      : 0;
+
+    const recentReceipts = canFees
+      ? db.prepare(`
+          SELECT r.id, r.receipt_no, r.total_amount, r.payment_mode, r.issued_at, r.collected_by_name,
+                 s.name AS student_name, s.adm_no, c.display_name AS class_name
+          FROM fee_receipts r
+          JOIN students s ON s.id = r.student_id
+          JOIN classes c ON c.id = s.class_id
+          WHERE r.academic_year = ?
+          ORDER BY r.rowid DESC LIMIT 8
+        `).all(ay)
+      : [];
+
+    const myRequests = db.prepare(`
+      SELECT id, type, badge_label, title, subtitle, amount, status, created_at, decided_by
+      FROM approval_queue
+      WHERE requester_emp_id = ?
+      ORDER BY rowid DESC LIMIT 6
+    `).all(user.empId);
+
+    const pendingLeavesCount = canTimetable
+      ? db.prepare("SELECT COUNT(*) AS cnt FROM teacher_leaves WHERE leave_date = ? AND status IN ('Approved', 'Pending')").get(todayStr).cnt
+      : 0;
+    const substitutionsToday = canTimetable
+      ? db.prepare('SELECT COUNT(*) AS cnt FROM substitutions WHERE academic_year = ? AND sub_date = ?').get(ay, todayStr).cnt
+      : 0;
+
+    const notices = canNotices
+      ? db.prepare(`
+          SELECT id, title, category, priority, created_at
+          FROM notices
+          WHERE is_archived = 0 AND audience IN ('all', 'staff')
+          ORDER BY is_pinned DESC, rowid DESC LIMIT 5
+        `).all()
+      : [];
+
+    return sendJson(res, 200, {
+      academicYear: ay,
+      today: todayStr,
+      permissions: user.permissions || {},
+      kpis: {
+        totalStudents,
+        newAdmissions,
+        todayFeeTotal: todayFeeRow.total,
+        todayReceiptCount: todayFeeRow.cnt,
+        pendingDues,
+        myPendingRequests: myRequests.filter((r) => r.status === 'Pending').length,
+        pendingLeavesCount,
+        substitutionsToday
+      },
+      recentReceipts,
+      myRequests,
+      notices
     });
   }
 
@@ -186,6 +289,15 @@ async function handleDashboardRoutes(req, res, pathname, ctx) {
       }
     }
 
+    // Side-effect if teacher leave approved/rejected: sync teacher_leaves status
+    if (row.type === 'leave' && row.target_ref) {
+      db.prepare(`
+        UPDATE teacher_leaves
+        SET status = ?, decided_by = ?, decided_at = ?
+        WHERE id = ? OR approval_id = ?
+      `).run(decision, session.user.empId, nowIso, row.target_ref, approvalId);
+    }
+
     recordAuditLog(db, req, session.user, `APPROVAL_${decision.toUpperCase()}`, row.id, `${row.badge_label}: ${row.title} (${row.subtitle})`);
     return sendJson(res, 200, { id: approvalId, status: decision });
   }
@@ -202,6 +314,7 @@ async function handleDashboardRoutes(req, res, pathname, ctx) {
     const filtered = allLogs.filter((log) => {
       if (category && category !== 'all') {
         const act = String(log.action || '').toUpperCase();
+        if (category === 'Admissions' && !act.includes('STUDENT')) return false;
         if (category === 'Fee Receipts' && !act.includes('FEE')) return false;
         if (category === 'Permissions' && !act.includes('PERM') && !act.includes('USER') && !act.includes('INVITE')) return false;
         if (category === 'Attendance Unlocks' && !act.includes('ATTENDANCE')) return false;
@@ -230,15 +343,16 @@ async function handleDashboardRoutes(req, res, pathname, ctx) {
     const user = session.user;
     const basePath = ctx.basePath || '';
 
-    if (user.role === 'admin' || user.permissions?.students?.view || user.permissions?.fees?.view) {
+    if (user.role === 'admin' || user.permissions?.students?.view) {
       const stuRows = db.prepare(`
         SELECT s.id, s.adm_no, s.name, c.display_name AS class_name
         FROM students s JOIN classes c ON c.id = s.class_id
         WHERE LOWER(s.name) LIKE ? OR LOWER(s.adm_no) LIKE ? OR s.father_phone LIKE ?
-        LIMIT 5
+        ORDER BY c.sort_order ASC, CAST(s.roll_no AS INTEGER) ASC
+        LIMIT 8
       `).all(like, like, like);
       for (const s of stuRows) {
-        results.push({ type: 'Student', label: `${s.name} (${s.adm_no})`, meta: s.class_name, url: `${basePath}/fees.html?adm=${encodeURIComponent(s.adm_no)}` });
+        results.push({ type: 'Student', label: `${s.name} (${s.adm_no})`, meta: s.class_name, url: `${basePath}/students.html?adm=${encodeURIComponent(s.adm_no)}` });
       }
     }
 

@@ -171,7 +171,7 @@
 
   async function loadInitialStudentAndReceipts() {
     var params = new URLSearchParams(window.location.search);
-    var admQuery = params.get('adm') || '2024-0814';
+    var admQuery = params.get('adm') || 'ADM-2026-001';
     try {
       var searchRes = await App.api('/api/students/search?q=' + encodeURIComponent(admQuery));
       var list = searchRes.students || [];
@@ -211,6 +211,8 @@
 
     canCollect = state.user.role === 'admin' || Boolean(state.user.permissions?.fees?.collect);
     document.getElementById('collectSubmitBtn').disabled = !canCollect;
+    var addHeadBtn = document.getElementById('openAddFeeHeadBtn');
+    if (addHeadBtn && !canCollect) addHeadBtn.classList.add('hidden');
 
     var discountBtn = document.getElementById('openDiscountModalBtn');
     if (state.user.role === 'staff' && !state.user.permissions?.fees?.requestDiscount) {
@@ -331,10 +333,47 @@
     // Modals
     var ledgerDialog = document.getElementById('fullLedgerDialog');
     var discountDialog = document.getElementById('discountDialog');
+    var addFeeHeadDialog = document.getElementById('addFeeHeadDialog');
     var receiptDialog = document.getElementById('receiptDialog');
     S.setupDialogLightDismiss(ledgerDialog);
     S.setupDialogLightDismiss(discountDialog);
+    S.setupDialogLightDismiss(addFeeHeadDialog);
     S.setupDialogLightDismiss(receiptDialog);
+
+    if (addHeadBtn && addFeeHeadDialog) {
+      addHeadBtn.addEventListener('click', function () {
+        document.getElementById('addFeeHeadForm').reset();
+        document.getElementById('newFeeHeadDue').value = S.formatDateDDMMYYYY(new Date());
+        addFeeHeadDialog.showModal();
+      });
+      document.getElementById('closeAddFeeHeadBtn').addEventListener('click', function () { addFeeHeadDialog.close(); });
+      document.getElementById('cancelAddFeeHeadBtn').addEventListener('click', function () { addFeeHeadDialog.close(); });
+      document.getElementById('addFeeHeadForm').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        if (!currentStudent) return;
+        var headName = document.getElementById('newFeeHeadName').value.trim();
+        if (/tuit?ion/i.test(headName)) {
+          App.showToast('Tuition fees are not applicable in this school.', true);
+          return;
+        }
+        try {
+          var res = await App.api('/api/fees/add-head', {
+            method: 'POST',
+            body: {
+              studentId: currentStudent.id,
+              feeHead: headName,
+              amount: Number(document.getElementById('newFeeHeadAmount').value),
+              dueDate: document.getElementById('newFeeHeadDue').value.trim()
+            }
+          });
+          addFeeHeadDialog.close();
+          renderLedger(res.ledger);
+          App.showToast('Added "' + headName + '" to student ledger.');
+        } catch (err) {
+          App.showToast(err.message, true);
+        }
+      });
+    }
 
     document.getElementById('viewLedgerBtn').addEventListener('click', function () {
       if (!currentStudent) return;

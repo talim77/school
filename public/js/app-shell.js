@@ -42,7 +42,12 @@
     logout: 'M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z',
     sun: 'M12 7c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5zM2 13h2c.55 0 1-.45 1-1s-.45-1-1-1H2c-.55 0-1 .45-1 1s.45 1 1 1zm18 0h2c.55 0 1-.45 1-1s-.45-1-1-1h-2c-.55 0-1 .45-1 1s.45 1 1 1zM11 2v2c0 .55.45 1 1 1s1-.45 1-1V2c0-.55-.45-1-1-1s-1 .45-1 1zm0 18v2c0 .55.45 1 1 1s1-.45 1-1v-2c0-.55-.45-1-1-1s-1 .45-1 1zM5.99 4.58a.996.996 0 0 0-1.41 0 .996.996 0 0 0 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0s.39-1.03 0-1.41L5.99 4.58zm12.37 12.37a.996.996 0 0 0-1.41 0 .996.996 0 0 0 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0a.996.996 0 0 0 0-1.41l-1.06-1.06zm1.06-10.96a.996.996 0 0 0 0-1.41.996.996 0 0 0-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06zM7.05 18.36a.996.996 0 0 0 0-1.41.996.996 0 0 0-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06z',
     moon: 'M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z',
-    lock: 'M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z'
+    lock: 'M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z',
+    profile: 'M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z',
+    settings: 'M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z',
+    directory: 'M12 5.9c1.16 0 2.1.94 2.1 2.1s-.94 2.1-2.1 2.1S9.9 9.16 9.9 8s.94-2.1 2.1-2.1m0 9c2.97 0 6.1 1.46 6.1 2.1v1.1H5.9V17c0-.64 3.13-2.1 6.1-2.1M12 4C9.79 4 8 5.79 8 8s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm0 9c-2.67 0-8 1.34-8 4v3h16v-3c0-2.66-5.33-4-8-4z',
+    timetable: 'M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z',
+    notifications: 'M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z'
   };
 
   function makeSvgIcon(name, className) {
@@ -181,38 +186,56 @@
     if (user.role === 'admin') {
       return [
         { id: 'dashboard', label: 'Dashboard', href: appUrl('/dashboard.html'), icon: 'dashboard' },
+        { id: 'students', label: 'Students & Admissions', href: appUrl('/students.html'), icon: 'students' },
+        { id: 'directory', label: 'Teachers & Staff', href: appUrl('/directory.html'), icon: 'directory' },
+        { id: 'fees', label: 'Fees & Billing', href: appUrl('/fees.html'), icon: 'fees' },
         { id: 'roles', label: 'Roles & Permissions', href: appUrl('/roles.html'), icon: 'roles' },
         { id: 'academic', label: 'Academic Matrix', href: appUrl('/academic.html'), icon: 'academic' },
+        { id: 'timetable', label: 'Timetable & Substitutes', href: appUrl('/timetable.html'), icon: 'timetable' },
         { id: 'approvals', label: 'Approvals & Audit', href: appUrl('/approvals.html'), icon: 'approvals' },
-        { id: 'fees', label: 'Fees & Billing', href: appUrl('/fees.html'), icon: 'fees' },
         { id: 'attendance', label: 'Attendance Monitor', href: appUrl('/attendance.html'), icon: 'attendance' },
         { id: 'notices', label: 'Notices & Circulars', href: appUrl('/notices.html'), icon: 'notices' },
         { id: 'marks', label: 'Exam Marks Review', href: appUrl('/marks.html'), icon: 'marks' },
-        { id: 'homework', label: 'Homework Monitor', href: appUrl('/homework.html'), icon: 'students' }
+        { id: 'homework', label: 'Homework Monitor', href: appUrl('/homework.html'), icon: 'academic' },
+        { id: 'settings', label: 'School Settings', href: appUrl('/settings.html'), icon: 'settings' },
+        { id: 'notifications', label: 'Notifications & Sync', href: appUrl('/notifications.html'), icon: 'notifications' },
+        { id: 'profile', label: 'My Profile & Security', href: appUrl('/profile.html'), icon: 'profile' }
       ];
     }
     if (user.role === 'staff') {
-      var items = [];
+      var items = [
+        { id: 'staff-dashboard', label: 'Operations Dashboard', href: appUrl('/staff-dashboard.html'), icon: 'dashboard' }
+      ];
       if (user.permissions?.students?.view) {
-        items.push({ id: 'dashboard', label: 'Operations Dashboard', href: appUrl('/dashboard.html'), icon: 'dashboard' });
+        items.push({ id: 'students', label: 'Students & Admissions', href: appUrl('/students.html'), icon: 'students' });
       }
+      items.push({ id: 'directory', label: 'Teachers & Staff', href: appUrl('/directory.html'), icon: 'directory' });
       if (user.permissions?.fees?.view) {
         items.push({ id: 'fees', label: 'Fees & Billing', href: appUrl('/fees.html'), icon: 'fees' });
       }
       if (user.permissions?.academic?.view) {
         items.push({ id: 'academic', label: 'Academic Matrix', href: appUrl('/academic.html'), icon: 'academic' });
       }
+      if (user.permissions?.timetable?.view) {
+        items.push({ id: 'timetable', label: 'Timetable & Substitutes', href: appUrl('/timetable.html'), icon: 'timetable' });
+      }
       if (user.permissions?.notices?.view) {
         items.push({ id: 'notices', label: 'Notices & Circulars', href: appUrl('/notices.html'), icon: 'notices' });
       }
+      items.push({ id: 'notifications', label: 'Notifications & Sync', href: appUrl('/notifications.html'), icon: 'notifications' });
+      items.push({ id: 'profile', label: 'My Profile & Security', href: appUrl('/profile.html'), icon: 'profile' });
       return items;
     }
     if (user.role === 'teacher') {
       return [
+        { id: 'teacher-dashboard', label: 'Teacher Workspace', href: appUrl('/teacher-dashboard.html'), icon: 'dashboard' },
         { id: 'attendance', label: 'Mark Attendance', href: appUrl('/attendance.html'), icon: 'attendance' },
         { id: 'marks', label: 'Exam Marks Entry', href: appUrl('/marks.html'), icon: 'marks' },
         { id: 'homework', label: 'Homework & Materials', href: appUrl('/homework.html'), icon: 'academic' },
-        { id: 'notices', label: 'School Notices', href: appUrl('/notices.html'), icon: 'notices' }
+        { id: 'teacher-timetable', label: 'My Timetable & Leave', href: appUrl('/teacher-timetable.html'), icon: 'timetable' },
+        { id: 'notices', label: 'School Notices', href: appUrl('/notices.html'), icon: 'notices' },
+        { id: 'notifications', label: 'Notifications & Sync', href: appUrl('/notifications.html'), icon: 'notifications' },
+        { id: 'profile', label: 'My Profile & Security', href: appUrl('/profile.html'), icon: 'profile' }
       ];
     }
     return [];

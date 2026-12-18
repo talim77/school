@@ -26,9 +26,9 @@ async function handleAcademicRoutes(req, res, pathname, ctx) {
 
     const teachers = db.prepare(`
       SELECT id, emp_id, name, specialty_subject
-      FROM users WHERE role = 'teacher' AND active = 1 ORDER BY name ASC
+      FROM users WHERE role = 'teacher' AND active = 1 ORDER BY emp_id ASC, name ASC
     `).all();
-    const classes = db.prepare('SELECT id, display_name, room FROM classes ORDER BY display_name ASC').all();
+    const classes = db.prepare('SELECT id, display_name, room FROM classes ORDER BY sort_order ASC, display_name ASC').all();
     const subjects = db.prepare('SELECT id, name, code FROM subjects ORDER BY name ASC').all();
     const allocations = db.prepare(`
       SELECT a.*, s.name AS subject_name, c.display_name AS class_name, c.room AS class_room, u.name AS teacher_name

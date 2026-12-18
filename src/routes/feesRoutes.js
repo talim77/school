@@ -4,6 +4,7 @@ const { generateRandomHex, sanitizeText } = require('../security/crypto');
 const { requireAuth, requirePermission, recordAuditLog } = require('../middleware/auth');
 const { sendJson, readJsonBody } = require('./helpers');
 const { formatTodayDDMMYYYY } = require('../db/seed');
+const { isTuitionFeeHead } = require('../db/feeSchedule');
 
 const VALID_MODES = ['Cash', 'UPI', 'Card', 'Bank Transfer'];
 
@@ -68,14 +69,14 @@ async function handleFeesRoutes(req, res, pathname, ctx) {
           SELECT s.id, s.adm_no, s.roll_no, s.name, s.father_name, s.father_phone, c.display_name AS class_name
           FROM students s JOIN classes c ON c.id = s.class_id
           WHERE s.academic_year = ? AND (LOWER(s.adm_no) LIKE ? OR LOWER(s.name) LIKE ? OR s.father_phone LIKE ?)
-          ORDER BY s.adm_no ASC
+          ORDER BY c.sort_order ASC, CAST(s.roll_no AS INTEGER) ASC, s.adm_no ASC
           LIMIT 25
         `).all(ay, `%${q}%`, `%${q}%`, `%${q}%`)
       : db.prepare(`
           SELECT s.id, s.adm_no, s.roll_no, s.name, s.father_name, s.father_phone, c.display_name AS class_name
           FROM students s JOIN classes c ON c.id = s.class_id
           WHERE s.academic_year = ?
-          ORDER BY s.adm_no ASC
+          ORDER BY c.sort_order ASC, CAST(s.roll_no AS INTEGER) ASC, s.adm_no ASC
           LIMIT 25
         `).all(ay);
 
@@ -291,6 +292,38 @@ async function handleFeesRoutes(req, res, pathname, ctx) {
 
     recordAuditLog(db, req, session.user, 'FEE_DISCOUNT_REQUESTED', student.name, `Requested ₹${Math.round(amount)} concession: ${reason}`);
     return sendJson(res, 201, { id, status: 'Pending' });
+  }
+
+  // POST /api/fees/add-head (Add non-tuition school fee head such as Admission Fee, Exam Fee, Transport Fee, Lab Fee)
+  if (req.method === 'POST' && pathname === '/api/fees/add-head') {
+    if (!requireAuth(req, res, ctx)) return true;
+    if (!requirePermission(res, session.user, 'fees', 'collect')) return true;
+
+    const body = await readJsonBody(req);
+    const studentId = sanitizeText(body.studentId, 40);
+    const feeHead = sanitizeText(body.feeHead, 80);
+    const dueDate = sanitizeText(body.dueDate || formatTodayDDMMYYYY(), 20);
+    const amount = Number(body.amount);
+    const ay = session.academicYear || '2026-27';
+
+    if (!studentId || !feeHead || !Number.isInteger(amount) || amount <= 0) {
+      return sendJson(res, 400, { error: 'Student, fee head name, and positive whole ₹ amount are required.' });
+    }
+    if (isTuitionFeeHead(feeHead)) {
+      return sendJson(res, 400, { error: 'Tuition fees are not applicable in this school. Only school, admission, exam, lab, or activity fees are allowed.' });
+    }
+
+    const student = db.prepare('SELECT id, name, adm_no FROM students WHERE id = ?').get(studentId);
+    if (!student) return sendJson(res, 404, { error: 'Student not found' });
+
+    const id = 'fee_' + generateRandomHex(8);
+    db.prepare(`
+      INSERT INTO fee_items (id, student_id, academic_year, fee_head, due_date, amount, paid_amount, status, receipt_no)
+      VALUES (?, ?, ?, ?, ?, ?, 0, 'Pending', '')
+    `).run(id, studentId, ay, feeHead, dueDate, amount);
+
+    recordAuditLog(db, req, session.user, 'FEE_HEAD_ADDED', student.adm_no, `Added ${feeHead} (₹${amount}) for ${student.name}`);
+    return sendJson(res, 201, { id, ledger: getStudentWithLedger(db, studentId, ay) });
   }
 
   return false;

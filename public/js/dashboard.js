@@ -7,33 +7,33 @@
 
   var latestSummary = null;
 
-  function renderMonthlyChart(series) {
-    var container = document.getElementById('feeChartBars');
+  function renderStageChart(series) {
+    var container = document.getElementById('stageChartBars');
     S.clearNode(container);
-    var maxVal = 25;
+    var maxVal = 50;
     (series || []).forEach(function (pt) {
-      if (pt.collectedL > maxVal) maxVal = pt.collectedL;
-      if (pt.targetL > maxVal) maxVal = pt.targetL;
+      if (pt.enrolled > maxVal) maxVal = pt.enrolled;
+      if (pt.capacity > maxVal) maxVal = pt.capacity;
     });
 
     (series || []).forEach(function (pt) {
-      var col = S.el('div', 'flex-1 flex flex-col items-center gap-1.5 h-full justify-end');
+      var col = S.el('div', 'flex-1 flex flex-col items-center gap-1.5 h-full justify-end min-w-0');
       var bars = S.el('div', 'w-full flex items-end justify-center gap-1.5 h-full');
-      var collectedH = Math.max(8, Math.round((pt.collectedL / maxVal) * 100));
-      var targetH = Math.max(8, Math.round((pt.targetL / maxVal) * 100));
+      var enrolledH = Math.max(8, Math.round((pt.enrolled / maxVal) * 100));
+      var capacityH = Math.max(8, Math.round((pt.capacity / maxVal) * 100));
 
-      var barA = S.el('div', 'w-3 sm:w-4 bg-primary rounded-t transition-all');
-      barA.style.height = collectedH + '%';
-      barA.title = 'Collected: ₹' + pt.collectedL + 'L';
+      var barA = S.el('div', 'w-4 sm:w-6 bg-primary rounded-t transition-all');
+      barA.style.height = enrolledH + '%';
+      barA.title = pt.stage + ' Enrolled: ' + pt.enrolled + ' students (' + pt.classCount + ' classes)';
 
-      var barB = S.el('div', 'w-3 sm:w-4 bg-primary-container rounded-t');
-      barB.style.height = targetH + '%';
-      barB.title = 'Target: ₹' + pt.targetL + 'L';
+      var barB = S.el('div', 'w-4 sm:w-6 bg-primary-container rounded-t');
+      barB.style.height = capacityH + '%';
+      barB.title = pt.stage + ' Capacity: ' + pt.capacity + ' seats';
 
       bars.appendChild(barA);
       bars.appendChild(barB);
       col.appendChild(bars);
-      col.appendChild(S.el('span', 'text-[11px] font-medium text-on-surface-variant dark:text-slate-400', pt.month));
+      col.appendChild(S.el('span', 'text-[11px] font-medium text-on-surface-variant dark:text-slate-400 text-center truncate w-full', pt.stage));
       container.appendChild(col);
     });
   }
@@ -130,13 +130,13 @@
     latestSummary = data;
     document.getElementById('dashDateSub').textContent = 'Real-time institutional overview · ' + data.today + ' · AY ' + data.academicYear;
     document.getElementById('kpiStudents').textContent = Number(data.kpis.totalStudents).toLocaleString('en-IN');
-    document.getElementById('kpiStudentsSub').textContent = '+' + data.kpis.newAdmissions + ' new this session';
+    document.getElementById('kpiStudentsSub').textContent = data.kpis.newAdmissions + ' new admissions · ' + (data.kpis.totalClasses || 0) + ' classes · ' + (data.kpis.totalTeachers || 0) + ' teachers';
     document.getElementById('kpiAttendance').textContent = data.kpis.todayAttendancePct + '%';
     document.getElementById('kpiFeeToday').textContent = S.formatINR(data.kpis.todayFeeCollection);
-    document.getElementById('kpiPendingDues').textContent = 'Pending Dues ' + S.formatINR(data.kpis.pendingDues);
+    document.getElementById('kpiPendingDues').textContent = 'Pending School Dues ' + S.formatINR(data.kpis.pendingDues);
     document.getElementById('kpiApprovals').textContent = String(data.kpis.pendingApprovals);
 
-    renderMonthlyChart(data.monthlySeries);
+    renderStageChart(data.stageSeries);
     renderApprovals(data.approvals, user.role === 'admin');
     renderClassSummary(data.classSummary);
     renderAuditLogs(data.recentAudit, user.role === 'admin');

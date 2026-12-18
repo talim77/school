@@ -37,11 +37,8 @@ function createSessionForUser(db, req, res, hmacSecret, userRow, academicYear, r
 function getLandingRouteForUser(user) {
   if (!user) return '/login.html';
   if (user.role === 'admin') return '/dashboard.html';
-  if (user.role === 'staff') {
-    if (user.permissions?.fees?.view) return '/fees.html';
-    return '/dashboard.html';
-  }
-  if (user.role === 'teacher') return '/attendance.html';
+  if (user.role === 'staff') return '/staff-dashboard.html';
+  if (user.role === 'teacher') return '/teacher-dashboard.html';
   return '/login.html';
 }
 

@@ -148,7 +148,7 @@ async function handleAttendanceRoutes(req, res, pathname, ctx) {
       return sendJson(res, 400, { error: 'Date must be in DD/MM/YYYY format.' });
     }
 
-    const allClasses = db.prepare('SELECT id, display_name, room, class_teacher_emp_id FROM classes ORDER BY display_name ASC').all();
+    const allClasses = db.prepare('SELECT id, display_name, room, class_teacher_emp_id FROM classes ORDER BY sort_order ASC, display_name ASC').all();
     const accessibleClasses = session.user.role === 'admin'
       ? allClasses
       : allClasses.filter((c) => hasTeacherClassAccess(session.user, c.id));

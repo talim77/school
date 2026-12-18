@@ -22,7 +22,7 @@
     },
     {
       key: 'fees',
-      title: 'Fee Collection & Receipts',
+      title: 'School Fee Collection & Receipts',
       actions: [
         { key: 'view', label: 'View' },
         { key: 'collect', label: 'Collect' },
@@ -109,7 +109,7 @@
 
     var filtered = users.filter(function (u) {
       var matchRole = activeFilter === 'all' || u.role === activeFilter;
-      var matchQuery = !q || u.name.toLowerCase().includes(q) || u.empId.toLowerCase().includes(q);
+      var matchQuery = !q || u.name.toLowerCase().includes(q) || u.empId.toLowerCase().includes(q) || (u.specialtySubject || '').toLowerCase().includes(q);
       return matchRole && matchQuery;
     });
 
@@ -143,7 +143,11 @@
         : (u.role === 'staff' ? 'bg-secondary-container text-on-secondary-container' : 'bg-tertiary-container text-on-tertiary-container');
       topLine.appendChild(S.el('span', 'px-2 py-0.5 text-[11px] font-semibold rounded-full ' + badgeCls, u.role.toUpperCase()));
       meta.appendChild(topLine);
-      meta.appendChild(S.el('p', 'text-xs text-on-surface-variant dark:text-slate-400 truncate mt-0.5', (u.designation || u.role) + ' · ' + u.empId));
+      var subText = (u.designation || u.role) + ' · ' + u.empId;
+      if (u.role === 'teacher' && u.specialtySubject) {
+        subText += ' · ' + u.specialtySubject;
+      }
+      meta.appendChild(S.el('p', 'text-xs text-on-surface-variant dark:text-slate-400 truncate mt-0.5', subText));
       left.appendChild(meta);
 
       row.appendChild(left);
@@ -204,7 +208,7 @@
     titleEl.textContent = user.role === 'staff'
       ? 'Custom Permission Checkboxes for ' + user.name
       : (user.role === 'teacher' ? 'Class & Subject Scope for ' + user.name : 'Principal (Admin) — ' + user.name);
-    subEl.textContent = (user.designation || user.role) + ' · ' + user.empId + ' · ' + user.email;
+    subEl.textContent = (user.designation || user.role) + ' · ' + user.empId + ' · ' + user.email + (user.role === 'teacher' && user.specialtySubject ? (' · Specialty: ' + user.specialtySubject) : '');
 
     actBadge.textContent = user.isActivated ? 'Activated' : 'Pending Activation';
     actBadge.className = 'px-3 py-1 rounded-full text-xs font-semibold ' + (
@@ -260,10 +264,25 @@
 
       bodyEl.appendChild(grid);
     } else if (user.role === 'teacher') {
-      saveBtn.textContent = 'Save Assigned Classes';
+      saveBtn.textContent = 'Save Teacher Scope';
       resetBtn.classList.add('hidden');
       var wrap = S.el('div', 'space-y-4');
-      wrap.appendChild(S.el('p', 'text-sm text-on-surface-variant dark:text-slate-300', 'Select the Classes & Sections this Teacher can access. Server-side RBAC blocks access to all unselected classes, fees, and admin settings.'));
+
+      var specRow = S.el('div', 'p-3.5 rounded-xl border border-outline-variant/60 dark:border-slate-700 bg-surface-container-low/40 dark:bg-slate-950/40 space-y-1.5');
+      var specLbl = S.el('label', 'block text-xs font-semibold uppercase tracking-wider text-on-surface-variant dark:text-slate-300', 'Subject Specialty');
+      specLbl.htmlFor = 'editTeacherSpecialty';
+      var specInput = document.createElement('input');
+      specInput.id = 'editTeacherSpecialty';
+      specInput.type = 'text';
+      specInput.maxLength = 60;
+      specInput.value = user.specialtySubject || '';
+      specInput.placeholder = 'e.g. Mathematics, Physics, English';
+      specInput.className = 'w-full sm:max-w-sm rounded-lg border border-outline-variant dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-sm text-on-surface dark:text-white';
+      specRow.appendChild(specLbl);
+      specRow.appendChild(specInput);
+      wrap.appendChild(specRow);
+
+      wrap.appendChild(S.el('p', 'text-sm text-on-surface-variant dark:text-slate-300', 'Select the Classes & Sections this Teacher can access. Server-side RBAC blocks access to all unselected classes and admin settings.'));
 
       var clsGrid = S.el('div', 'grid grid-cols-2 sm:grid-cols-3 gap-3');
       var assignedSet = new Set(user.assignedClasses || []);
@@ -303,6 +322,8 @@
         selectedClasses.push(cb.value);
       });
       payload.assignedClasses = selectedClasses;
+      var specEl = document.getElementById('editTeacherSpecialty');
+      if (specEl) payload.specialtySubject = specEl.value.trim();
     }
 
     try {

@@ -47,7 +47,7 @@ function getUploadsDir(ctx) {
 }
 
 function getAccessibleClasses(db, user) {
-  const allClasses = db.prepare('SELECT id, display_name, room FROM classes ORDER BY display_name ASC').all();
+  const allClasses = db.prepare('SELECT id, display_name, room FROM classes ORDER BY sort_order ASC, display_name ASC').all();
   if (user.role === 'admin') return allClasses;
   const allowed = new Set(user.assignedClasses || []);
   return allClasses.filter((c) => allowed.has(c.id));
