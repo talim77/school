@@ -205,7 +205,7 @@
 
     if (state.user.role === 'staff' && !state.user.permissions?.fees?.view) {
       App.showToast('You do not have permission to view Fees & Billing.', true);
-      window.location.href = App.url('/dashboard.html');
+      window.location.href = App.url('/staff-dashboard.html');
       return;
     }
 
@@ -280,16 +280,25 @@
       e.preventDefault();
       if (!currentStudent || !canCollect) return;
 
+      var collectBtn = document.getElementById('collectSubmitBtn');
+      if (collectBtn.disabled) return;
+      collectBtn.disabled = true;
+
       var feeItemIds = [];
       document.querySelectorAll('.fee-item-cb:checked').forEach(function (cb) {
         if (!cb.disabled) feeItemIds.push(cb.value);
       });
       if (feeItemIds.length === 0) {
         App.showToast('Select at least one pending fee head.', true);
+        collectBtn.disabled = !canCollect;
         return;
       }
 
       var partialVal = document.getElementById('partialPaymentInput').value.trim();
+      var selectedSum = 0;
+      document.querySelectorAll('.fee-item-cb:checked').forEach(function (cb) {
+        if (!cb.disabled) selectedSum += Number(cb.getAttribute('data-due') || 0);
+      });
       var payload = {
         studentId: currentStudent.id,
         feeItemIds: feeItemIds,
@@ -317,7 +326,7 @@
             offline_serial: offSerial,
             student_name: currentStudent.name,
             adm_no: currentStudent.adm_no,
-            total_amount: partialVal ? Number(partialVal) : document.getElementById('selectedTotalDisplay').textContent.replace(/[^\d]/g, ''),
+            total_amount: partialVal ? Number(partialVal) : selectedSum,
             payment_mode: selectedMode,
             txn_ref: payload.txnRef || 'OFFLINE-QUEUED',
             issued_at: S.formatDateDDMMYYYY(new Date()),
@@ -327,6 +336,8 @@
         } else {
           App.showToast(err.message, true);
         }
+      } finally {
+        collectBtn.disabled = !canCollect;
       }
     });
 

@@ -112,7 +112,7 @@
       }
 
       var footer = S.el('div', 'pt-3 border-t border-outline-variant/25 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3');
-      footer.appendChild(S.el('span', 'text-xs font-medium text-primary dark:text-primary-fixed', item.viewCount + ' Students Viewed [Phase 2 Ready]'));
+      footer.appendChild(S.el('span', 'text-xs font-medium text-primary dark:text-primary-fixed', item.viewCount + ' Views'));
 
       var actions = S.el('div', 'flex items-center gap-2');
       var editBtn = S.el('button', 'px-2.5 py-1 rounded-lg text-xs font-semibold text-on-surface-variant dark:text-slate-300 bg-surface-container-low dark:bg-slate-800 hover:bg-surface-container', 'Edit');

@@ -25,6 +25,10 @@
       ttA.href = App.url('/timetable.html');
       box.appendChild(ttA);
     }
+    var allNoticesLink = document.getElementById('staffAllNoticesLink');
+    if (allNoticesLink) {
+      allNoticesLink.classList.toggle('hidden', !(isAdmin || perms.notices?.view));
+    }
   }
 
   function renderPermissionChips(user) {

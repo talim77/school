@@ -352,6 +352,7 @@
       if (workspace) {
         var exactKey = 'marks_' + App.state.academicYear + '_' + workspace.classInfo.id + '_' + workspace.subject.id + '_' + workspace.term.code;
         await ODB.setCache(exactKey, workspace);
+        await ODB.setCache(cacheKey, workspace);
       }
     } catch (err) {
       if (!navigator.onLine) {

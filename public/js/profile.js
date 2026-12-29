@@ -115,6 +115,11 @@
           }
         });
         document.getElementById('topUserName').textContent = res.user.name;
+        App.state.user.name = res.user.name;
+        var initialsEl = document.getElementById('topUserInitials');
+        if (initialsEl) {
+          initialsEl.textContent = res.user.name.split(/\s+/).map(function (w) { return w[0] || ''; }).join('').slice(0, 2).toUpperCase();
+        }
         App.showToast('Profile contact information updated.');
         await loadProfile();
       } catch (err) {

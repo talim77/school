@@ -505,7 +505,7 @@ test('Base path /school mounting, redirects, scoped cookies, and prefixed API UR
     assert.equal(searchRes.status, 200);
     assert.ok(searchRes.data.results[0].url.startsWith('/school/students.html?adm='));
 
-    // All pages load under /school/ with strict CSP
+    // Unauthenticated access to protected pages returns 302 redirect to /school/login.html; authenticated returns 200 with strict CSP
     for (const page of [
       '/school/students.html', '/school/fees.html', '/school/academic.html', '/school/approvals.html',
       '/school/notices.html', '/school/marks.html', '/school/homework.html',
@@ -513,9 +513,13 @@ test('Base path /school mounting, redirects, scoped cookies, and prefixed API UR
       '/school/directory.html', '/school/timetable.html', '/school/teacher-dashboard.html',
       '/school/teacher-timetable.html', '/school/notifications.html'
     ]) {
-      const pageRes = await anon.req(page);
-      assert.equal(pageRes.status, 200, `Expected 200 for ${page}`);
-      assert.ok(pageRes.headers.get('content-security-policy').includes("script-src 'self'"));
+      const anonPageRes = await anon.req(page);
+      assert.equal(anonPageRes.status, 302, `Expected 302 redirect for unauthenticated ${page}`);
+      assert.equal(anonPageRes.headers.get('location'), '/school/login.html');
+
+      const authPageRes = await admin.req(page);
+      assert.equal(authPageRes.status, 200, `Expected 200 for authenticated ${page}`);
+      assert.ok(authPageRes.headers.get('content-security-policy').includes("script-src 'self'"));
     }
   } finally {
     await env.cleanup();
@@ -800,7 +804,11 @@ test('Batch 3 RBAC & Workflows: Profile security, Admin-only Settings, Staff/Tea
     assert.equal(tDash.status, 200);
     assert.ok(tDash.data.assignedClasses.length >= 3);
 
-    const leaveDate = '28/12/2026';
+    // Compute next upcoming Monday dynamically so test remains valid on any future date
+    const dMon = new Date();
+    const daysUntilMon = ((8 - dMon.getDay()) % 7) || 7;
+    dMon.setDate(dMon.getDate() + daysUntilMon);
+    const leaveDate = `${String(dMon.getDate()).padStart(2, '0')}/${String(dMon.getMonth() + 1).padStart(2, '0')}/${dMon.getFullYear()}`;
     const leaveReq = await teacher14.req('/api/teacher/leaves', {
       method: 'POST',
       body: { leaveDate, leaveType: 'Casual Leave', reason: 'Family function out of town' }
@@ -892,6 +900,692 @@ test('Batch 3 RBAC & Workflows: Profile security, Admin-only Settings, Staff/Tea
 
     const teacherNotifsAfter = await teacher14.req('/api/notifications');
     assert.equal(teacherNotifsAfter.data.alerts.find((a) => a.id === firstAlertId).isRead, true);
+  } finally {
+    await env.cleanup();
+  }
+});
+
+
+test('Multi-Tenant Isolation & Production QA Bug-Fix Regressions', async () => {
+  const env = await startTestServer({ basePath: '/school' });
+  try {
+    const anon = new ClientJar(env.baseUrl + '/school');
+
+    // 1. Register two independent schools (same Admin empId & email allowed across tenants!)
+    const schoolA = new ClientJar(env.baseUrl + '/school');
+    const regA = await schoolA.req('/api/auth/register-school', {
+      method: 'POST',
+      body: {
+        schoolName: 'Alpha Public School',
+        schoolCode: 'alpha-school',
+        affiliation: 'CBSE',
+        name: 'Alpha Principal',
+        empId: 'EMP-1001',
+        email: 'admin@same-email.test',
+        password: 'AlphaStrongPassword!1',
+        includeDemoData: true
+      }
+    });
+    assert.equal(regA.status, 201);
+    assert.equal(regA.data.schoolCode, 'alpha-school');
+
+    const schoolB = new ClientJar(env.baseUrl + '/school');
+    const regB = await schoolB.req('/api/auth/register-school', {
+      method: 'POST',
+      body: {
+        schoolName: 'Beta Modern Academy',
+        schoolCode: 'beta-academy',
+        affiliation: 'ICSE',
+        name: 'Beta Principal',
+        empId: 'EMP-1001',
+        email: 'admin@same-email.test',
+        password: 'BetaStrongPassword!1',
+        includeDemoData: false
+      }
+    });
+    assert.equal(regB.status, 201);
+    assert.equal(regB.data.schoolCode, 'beta-academy');
+
+    // Duplicate schoolCode rejected (409)
+    const dupReg = await anon.req('/api/auth/register-school', {
+      method: 'POST',
+      body: {
+        schoolName: 'Duplicate Alpha',
+        schoolCode: 'alpha-school',
+        name: 'Dup Admin',
+        empId: 'EMP-1002',
+        email: 'dup@x.test',
+        password: 'Password!1234'
+      }
+    });
+    assert.equal(dupReg.status, 409);
+
+    // Login without schoolCode when email exists in 2 schools -> 409 requiresSchoolCode
+    const ambigLogin = await anon.req('/api/auth/login', {
+      method: 'POST',
+      body: { identifier: 'admin@same-email.test', password: 'AlphaStrongPassword!1' }
+    });
+    assert.equal(ambigLogin.status, 409);
+    assert.equal(ambigLogin.data.requiresSchoolCode, true);
+
+    // Login WITH schoolCode succeeds and lands in correct tenant
+    const alphaLogin = new ClientJar(env.baseUrl + '/school');
+    const okLogin = await alphaLogin.req('/api/auth/login', {
+      method: 'POST',
+      body: { schoolCode: 'alpha-school', identifier: 'admin@same-email.test', password: 'AlphaStrongPassword!1' }
+    });
+    assert.equal(okLogin.status, 200);
+    assert.equal(okLogin.data.schoolCode, 'alpha-school');
+
+    // 2. Verify strict tenant isolation: School B starts with 0 students, 0 receipts, 0 approvals!
+    const aStudents = await schoolA.req('/api/students');
+    const bStudents = await schoolB.req('/api/students');
+    assert.equal(aStudents.data.totalStudents, 500);
+    assert.equal(bStudents.data.totalStudents, 0);
+
+    const aStuId = aStudents.data.students[0].id;
+    // School B cannot access School A's student or fee ledger
+    assert.equal((await schoolB.req(`/api/students/${aStuId}`)).status, 404);
+    assert.equal((await schoolB.req(`/api/students/${aStuId}/ledger`)).status, 404);
+    // School B sees 0 approvals & 0 notices from School A
+    assert.equal((await schoolB.req('/api/approvals')).data.approvals.length, 0);
+    assert.equal((await schoolB.req('/api/notices')).data.notices.length, 0);
+
+    // 3. Fee discount approval ACTUALLY reduces student pending balance!
+    const aStu25 = aStudents.data.students.find((s) => s.adm_no === 'ADM-2026-025');
+    assert.ok(aStu25);
+    const beforeLedger = await schoolA.req(`/api/students/${aStu25.id}/ledger`);
+    const calcPending = (d) => d.feeItems.reduce((s, f) => s + (f.amount - f.paid_amount), 0);
+    const beforeDue = calcPending(beforeLedger.data);
+
+    const aApprovals = await schoolA.req('/api/approvals?status=Pending');
+    const discApproval = aApprovals.data.approvals.find((a) => a.type === 'discount');
+    assert.ok(discApproval);
+    const decRes = await schoolA.req(`/api/approvals/${discApproval.id}/decision`, {
+      method: 'POST',
+      body: { decision: 'Approved' }
+    });
+    assert.equal(decRes.status, 200);
+    // Double decision blocked (409)
+    assert.equal((await schoolA.req(`/api/approvals/${discApproval.id}/decision`, {
+      method: 'POST',
+      body: { decision: 'Rejected' }
+    })).status, 409);
+
+    const afterLedger = await schoolA.req(`/api/students/${aStu25.id}/ledger`);
+    assert.equal(calcPending(afterLedger.data), beforeDue - discApproval.amount);
+
+    // 4. Cross-student offlineSerial rejected (409) instead of leaking receipt
+    const stu1 = aStudents.data.students[0];
+    const stu2 = aStudents.data.students[1];
+    const stu1Led = await schoolA.req(`/api/students/${stu1.id}/ledger`);
+    const stu1Fee = stu1Led.data.feeItems.find((f) => f.status !== 'Paid');
+    const ser = 'OFF-ISO-001';
+    const p1 = await schoolA.req('/api/fees/collect', {
+      method: 'POST',
+      body: { studentId: stu1.id, feeItemIds: [stu1Fee.id], partialAmount: 100, paymentMode: 'Cash', offlineSerial: ser }
+    });
+    assert.equal(p1.status, 201);
+    const pLeak = await schoolA.req('/api/fees/collect', {
+      method: 'POST',
+      body: { studentId: stu2.id, feeItemIds: [stu1Fee.id], partialAmount: 50, paymentMode: 'Cash', offlineSerial: ser }
+    });
+    assert.equal(pLeak.status, 409);
+
+    // 5. Discount > pending balance rejected (400)
+    const hugeDisc = await schoolA.req('/api/fees/discount-request', {
+      method: 'POST',
+      body: { studentId: stu1.id, amount: 999999, reason: 'Too huge' }
+    });
+    assert.equal(hugeDisc.status, 400);
+
+    // 6. Student validation rejects invalid phone & date
+    const badStu = await schoolA.req('/api/students', {
+      method: 'POST',
+      body: { name: 'Bad Stu', classId: aStudents.data.classes[0].id, fatherName: 'F', fatherPhone: '123', admissionDate: '2026-13-99' }
+    });
+    assert.equal(badStu.status, 400);
+
+    // 7. MON-SAT vs MON timetable 4-way conflict lock returns 409
+    const matrix = await schoolA.req('/api/academic/session-matrix?session=1&day=MON-SAT');
+    const existingAlloc = matrix.data.allocations[0];
+    assert.ok(existingAlloc);
+    const monConflict = await schoolA.req('/api/academic/allocate', {
+      method: 'POST',
+      body: {
+        dayOfWeek: 'MON',
+        sessionNumber: 1,
+        classId: matrix.data.classes.find((c) => c.id !== existingAlloc.class_id).id,
+        subjectId: existingAlloc.subject_id,
+        teacherEmpId: existingAlloc.teacher_emp_id
+      }
+    });
+    assert.equal(monConflict.status, 409);
+
+    // 8. Notices block javascript: URLs (400)
+    const badNotice = await schoolA.req('/api/notices', {
+      method: 'POST',
+      body: {
+        title: 'XSS Link Test',
+        body: 'Testing dangerous URL scheme blocking.',
+        category: 'Academic',
+        audiences: ['All Teachers'],
+        attachment: 'javascript:alert(1)'
+      }
+    });
+    assert.equal(badNotice.status, 400);
+
+    // 9. Zero-permission Staff blocked on /api/directory (403) & Staff without fees.view gets no fee KPIs on /api/dashboard/summary
+    const zeroStaffCreate = await schoolA.req('/api/users', {
+      method: 'POST',
+      body: {
+        name: 'Zero Staff',
+        empId: 'EMP-950',
+        email: 'zero@alpha.test',
+        role: 'staff',
+        permissions: {
+          students: { view: false, create: false, edit: false, delete: false },
+          fees: { view: false, collect: false, requestDiscount: false, voidReceipt: false },
+          academic: { view: false, edit: false },
+          timetable: { view: false, edit: false },
+          notices: { view: false, publish: false }
+        }
+      }
+    });
+    assert.equal(zeroStaffCreate.status, 201);
+    const zClient = new ClientJar(env.baseUrl + '/school');
+    const zAct = await zClient.req('/api/auth/activate', {
+      method: 'POST',
+      body: { schoolCode: 'alpha-school', identifier: 'EMP-950', inviteCode: zeroStaffCreate.data.oneTimeInviteCode, newPassword: 'ZeroPassword!1' }
+    });
+    assert.equal(zAct.status, 200);
+    assert.equal((await zClient.req('/api/directory')).status, 403);
+
+    // Staff with students.view=true but fees.view=false is strictly blocked (403) from Admin /api/dashboard/summary
+    await schoolA.req(`/api/users/${zeroStaffCreate.data.user.id}/permissions`, {
+      method: 'PUT',
+      body: {
+        permissions: {
+          students: { view: true, create: false, edit: false, delete: false },
+          fees: { view: false, collect: false, requestDiscount: false, voidReceipt: false },
+          academic: { view: false, edit: false },
+          timetable: { view: false, edit: false },
+          notices: { view: false, publish: false }
+        }
+      }
+    });
+    const blockedAdminSummary = await zClient.req('/api/dashboard/summary');
+    assert.equal(blockedAdminSummary.status, 403);
+    const scopedStaffSummary = await zClient.req('/api/dashboard/staff-summary');
+    assert.equal(scopedStaffSummary.status, 200);
+    assert.equal(scopedStaffSummary.data.kpis.todayFeeTotal, 0);
+    assert.equal(scopedStaffSummary.data.kpis.pendingDues, 0);
+    assert.equal(scopedStaffSummary.data.recentReceipts.length, 0);
+
+    // 10. System module toggle (fee_concession_approval OFF applies concession immediately)
+    await schoolA.req('/api/settings/modules', {
+      method: 'PUT',
+      body: { key: 'fee_concession_approval', enabled: false }
+    });
+    const stu3 = aStudents.data.students[2];
+    const stu3Before = calcPending((await schoolA.req(`/api/students/${stu3.id}/ledger`)).data);
+    const directDisc = await schoolA.req('/api/fees/discount-request', {
+      method: 'POST',
+      body: { studentId: stu3.id, amount: 200, reason: 'Direct toggle test' }
+    });
+    assert.equal(directDisc.status, 200);
+    assert.equal(directDisc.data.autoApproved, true);
+    const stu3After = calcPending((await schoolA.req(`/api/students/${stu3.id}/ledger`)).data);
+    assert.equal(stu3After, stu3Before - 200);
+
+    // 11. School B empty attendance returns null (not fake 94.2%!)
+    const bSummary = await schoolB.req('/api/dashboard/summary');
+    assert.equal(bSummary.status, 200);
+    assert.equal(bSummary.data.kpis.todayAttendancePct, null);
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('Strict Role- & Permission-Based Access Matrix across HTML pages, /api/auth/status allowedPages, and Backend APIs', async () => {
+  const env = await startTestServer({ basePath: '/school' });
+  try {
+    const base = env.baseUrl + '/school';
+    const admin = new ClientJar(base);
+    const setupRes = await admin.req('/api/auth/setup', {
+      method: 'POST',
+      body: {
+        schoolName: 'RBAC Verify School',
+        name: 'Principal Verify',
+        empId: 'EMP-1001',
+        email: 'principal@rbac.test',
+        password: 'StrongAdminPassword!1'
+      }
+    });
+    assert.equal(setupRes.status, 201);
+
+    const ALL_PAGES = [
+      'dashboard', 'staff-dashboard', 'teacher-dashboard', 'students', 'directory',
+      'fees', 'roles', 'academic', 'academics-setup', 'timetable', 'teacher-timetable',
+      'approvals', 'attendance', 'marks', 'homework', 'notices',
+      'settings', 'notifications', 'profile'
+    ];
+
+    // 1. Admin allowedPages includes all 18 pages and every HTML route returns 200
+    const adminStatus = await admin.req('/api/auth/status');
+    assert.equal(adminStatus.status, 200);
+    assert.deepEqual([...adminStatus.data.allowedPages].sort(), [...ALL_PAGES].sort());
+    for (const p of ALL_PAGES) {
+      const pageRes = await admin.req(`/${p}.html`);
+      assert.equal(pageRes.status, 200, `Admin should access /${p}.html`);
+      assert.equal(pageRes.headers.get('vary'), 'Cookie');
+    }
+
+    // Helper to create & activate a staff user with given permissions
+    async function createActivatedStaff(empId, permissions) {
+      const created = await admin.req('/api/users', {
+        method: 'POST',
+        body: {
+          name: `Staff ${empId}`,
+          empId,
+          email: `${empId.toLowerCase()}@rbac.test`,
+          role: 'staff',
+          permissions
+        }
+      });
+      assert.equal(created.status, 201);
+      const client = new ClientJar(base);
+      const act = await client.req('/api/auth/activate', {
+        method: 'POST',
+        body: {
+          identifier: empId,
+          inviteCode: created.data.oneTimeInviteCode,
+          newPassword: 'StrongStaffPassword!1'
+        }
+      });
+      assert.equal(act.status, 200);
+      return client;
+    }
+
+    // 2. Zero-permission Staff
+    const zeroStaff = await createActivatedStaff('EMP-901', {
+      students: { view: false, create: false, edit: false, delete: false },
+      fees: { view: false, collect: false, requestDiscount: false, voidReceipt: false },
+      academic: { view: false, edit: false },
+      timetable: { view: false, edit: false },
+      notices: { view: false, publish: false }
+    });
+    const zeroExpected = ['staff-dashboard', 'notifications', 'profile'];
+    const zeroStatus = await zeroStaff.req('/api/auth/status');
+    assert.deepEqual([...zeroStatus.data.allowedPages].sort(), [...zeroExpected].sort());
+
+    for (const p of ALL_PAGES) {
+      const res = await zeroStaff.req(`/${p}.html`);
+      if (zeroExpected.includes(p)) {
+        assert.equal(res.status, 200, `Zero-perm staff should access /${p}.html`);
+      } else {
+        assert.equal(res.status, 302, `Zero-perm staff should be redirected from /${p}.html`);
+        assert.equal(res.headers.get('location'), '/school/staff-dashboard.html');
+        assert.equal(res.headers.get('cache-control'), 'no-store');
+      }
+    }
+    for (const ep of [
+      '/api/dashboard/summary', '/api/users', '/api/approvals', '/api/audit-logs',
+      '/api/settings', '/api/students', '/api/directory', '/api/fees/receipts',
+      '/api/academic/session-matrix', '/api/timetable', '/api/notices',
+      '/api/attendance/workspace', '/api/marks', '/api/homework',
+      '/api/teacher/dashboard', '/api/teacher/timetable'
+    ]) {
+      assert.equal((await zeroStaff.req(ep)).status, 403, `Zero-perm staff must get 403 on ${ep}`);
+    }
+
+    // 3. Fees-only Staff (cannot see students, directory, academic, timetable, notices, or admin pages)
+    const feesStaff = await createActivatedStaff('EMP-902', {
+      students: { view: false, create: false, edit: false, delete: false },
+      fees: { view: true, collect: true, requestDiscount: false, voidReceipt: false },
+      academic: { view: false, edit: false },
+      timetable: { view: false, edit: false },
+      notices: { view: false, publish: false }
+    });
+    const feesExpected = ['staff-dashboard', 'fees', 'notifications', 'profile'];
+    assert.deepEqual([...(await feesStaff.req('/api/auth/status')).data.allowedPages].sort(), [...feesExpected].sort());
+    assert.equal((await feesStaff.req('/fees.html')).status, 200);
+    assert.equal((await feesStaff.req('/fees')).status, 200);
+    assert.equal((await feesStaff.req('/students.html')).status, 302);
+    assert.equal((await feesStaff.req('/directory.html')).status, 302);
+    assert.equal((await feesStaff.req('/dashboard.html')).status, 302);
+    assert.equal((await feesStaff.req('/api/fees/receipts')).status, 200);
+    assert.equal((await feesStaff.req('/api/students')).status, 403);
+    assert.equal((await feesStaff.req('/api/dashboard/summary')).status, 403);
+
+    // 4. Students-only Staff (can access students + directory, blocked from fees & admin)
+    const stuStaff = await createActivatedStaff('EMP-903', {
+      students: { view: true, create: false, edit: false, delete: false },
+      fees: { view: false, collect: false, requestDiscount: false, voidReceipt: false },
+      academic: { view: false, edit: false },
+      timetable: { view: false, edit: false },
+      notices: { view: false, publish: false }
+    });
+    const stuExpected = ['staff-dashboard', 'students', 'directory', 'notifications', 'profile'];
+    assert.deepEqual([...(await stuStaff.req('/api/auth/status')).data.allowedPages].sort(), [...stuExpected].sort());
+    assert.equal((await stuStaff.req('/students.html')).status, 200);
+    assert.equal((await stuStaff.req('/directory.html')).status, 200);
+    assert.equal((await stuStaff.req('/fees.html')).status, 302);
+    assert.equal((await stuStaff.req('/api/students')).status, 200);
+    assert.equal((await stuStaff.req('/api/directory')).status, 200);
+    assert.equal((await stuStaff.req('/api/fees/receipts')).status, 403);
+
+    // 5. Teacher role
+    const tCreate = await admin.req('/api/users', {
+      method: 'POST',
+      body: {
+        name: 'Teacher Verify',
+        empId: 'EMP-910',
+        email: 'teacher910@rbac.test',
+        role: 'teacher',
+        specialtySubject: 'Mathematics',
+        assignedClasses: ['cls_10']
+      }
+    });
+    assert.equal(tCreate.status, 201);
+    const teacher = new ClientJar(base);
+    assert.equal((await teacher.req('/api/auth/activate', {
+      method: 'POST',
+      body: { identifier: 'EMP-910', inviteCode: tCreate.data.oneTimeInviteCode, newPassword: 'StrongTeacherPassword!1' }
+    })).status, 200);
+
+    const teacherExpected = [
+      'teacher-dashboard', 'attendance', 'marks', 'homework',
+      'teacher-timetable', 'notices', 'notifications', 'profile'
+    ];
+    assert.deepEqual([...(await teacher.req('/api/auth/status')).data.allowedPages].sort(), [...teacherExpected].sort());
+    for (const p of ALL_PAGES) {
+      const res = await teacher.req(`/${p}.html`);
+      if (teacherExpected.includes(p)) {
+        assert.equal(res.status, 200, `Teacher should access /${p}.html`);
+      } else {
+        assert.equal(res.status, 302, `Teacher should be redirected from /${p}.html`);
+        assert.equal(res.headers.get('location'), '/school/teacher-dashboard.html');
+      }
+    }
+    for (const ep of [
+      '/api/dashboard/summary', '/api/dashboard/staff-summary', '/api/users',
+      '/api/approvals', '/api/audit-logs', '/api/settings', '/api/students',
+      '/api/directory', '/api/fees/receipts', '/api/academic/session-matrix', '/api/timetable'
+    ]) {
+      assert.equal((await teacher.req(ep)).status, 403, `Teacher must get 403 on ${ep}`);
+    }
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('Academic hybrid overview, split-week allocate-batch (auto-splitting MON-SAT), conflict guard, and unassign-batch', async () => {
+  const env = await startTestServer();
+  try {
+    const admin = new ClientJar(env.baseUrl);
+    const setup = await admin.req('/api/auth/setup', {
+      method: 'POST',
+      body: {
+        name: 'Principal Test',
+        empId: 'EMP-1001',
+        email: 'principal@test.edu',
+        password: 'StrongPassword!1'
+      }
+    });
+    assert.equal(setup.status, 201);
+
+    const ov = await admin.req('/api/academic/overview?mode=subject');
+    assert.equal(ov.status, 200);
+    assert.equal(ov.data.mode, 'subject');
+    assert.equal(ov.data.sessionCount, 7);
+    assert.equal(Object.keys(ov.data.sessionTimes).length, 7);
+    assert.equal(ov.data.classes.length, 20);
+    assert.equal(ov.data.teachers.length, 27);
+    assert.equal(typeof ov.data.teachers[0].weeklyLoad, 'number');
+
+    const cls = ov.data.classes.find((c) => c.id === 'cls_ukg');
+    const otherCls = ov.data.classes.find((c) => c.id === 'cls_1a');
+    const sub1 = ov.data.subjects[0];
+    const sub2 = ov.data.subjects[1];
+    const busySet = new Set(ov.data.allocations.filter((a) => a.session_number === 3).map((a) => a.teacher_emp_id));
+    const freeTeachers = ov.data.teachers.filter((t) => !busySet.has(t.emp_id));
+    const t1 = freeTeachers[0];
+    const t2 = freeTeachers[1];
+    assert.ok(cls && otherCls && sub1 && sub2 && t1 && t2);
+
+    // Session 8 must now be rejected (7 sessions max)
+    const badSess = await admin.req('/api/academic/allocate-batch', {
+      method: 'POST',
+      body: { sessionNumber: 8, pattern: 'ALL', day: 'MON', classId: cls.id, subjectId: sub1.id, teacherEmpId: t1.emp_id, replaceExisting: true }
+    });
+    assert.equal(badSess.status, 400);
+
+    // Allocate ALL (MON-SAT) in Session 3 for UKG
+    const allocAll = await admin.req('/api/academic/allocate-batch', {
+      method: 'POST',
+      body: { sessionNumber: 3, pattern: 'ALL', day: 'MON', classId: cls.id, subjectId: sub1.id, teacherEmpId: t1.emp_id, replaceExisting: true }
+    });
+    assert.equal(allocAll.status, 201);
+    assert.deepEqual(allocAll.data.days, ['MON-SAT']);
+
+    // Replace TS (THU-SAT) with t2 -> must auto-split MON-SAT keeping MON,TUE,WED on t1
+    const allocTS = await admin.req('/api/academic/allocate-batch', {
+      method: 'POST',
+      body: { sessionNumber: 3, pattern: 'TS', day: 'THU', classId: cls.id, subjectId: sub2.id, teacherEmpId: t2.emp_id, replaceExisting: true }
+    });
+    assert.equal(allocTS.status, 201);
+    assert.deepEqual(allocTS.data.days, ['THU', 'FRI', 'SAT']);
+
+    const afterSplit = await admin.req('/api/academic/overview?mode=class&targetId=' + cls.id);
+    const ukgS3 = afterSplit.data.allocations.filter((a) => a.class_id === cls.id && a.session_number === 3);
+    assert.equal(ukgS3.length, 6);
+    assert.equal(ukgS3.filter((a) => a.teacher_emp_id === t1.emp_id).length, 3);
+    assert.equal(ukgS3.filter((a) => a.teacher_emp_id === t2.emp_id).length, 3);
+
+    // Attempting to double-book t2 on FRI in another class must fail 409
+    const conflictFri = await admin.req('/api/academic/allocate-batch', {
+      method: 'POST',
+      body: { sessionNumber: 3, pattern: 'SINGLE', day: 'FRI', classId: otherCls.id, subjectId: sub2.id, teacherEmpId: t2.emp_id, replaceExisting: true }
+    });
+    assert.equal(conflictFri.status, 409);
+
+    // Clear just MW for UKG Session 3 -> TS rows for t2 must remain intact
+    const clearMW = await admin.req('/api/academic/unassign-batch', {
+      method: 'POST',
+      body: { classId: cls.id, sessionNumber: 3, pattern: 'MW', day: 'MON' }
+    });
+    assert.equal(clearMW.status, 200);
+    const afterClear = await admin.req('/api/academic/overview?mode=class&targetId=' + cls.id);
+    const remaining = afterClear.data.allocations.filter((a) => a.class_id === cls.id && a.session_number === 3);
+    assert.equal(remaining.length, 3);
+    assert.ok(remaining.every((a) => a.teacher_emp_id === t2.emp_id));
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('Classes, Subjects, Rooms & Sessions Setup: CRUD, Room No.7 = Class 2-A sync, Class Teacher conflict lock, Subject mapping, Dynamic Session durations, RBAC', async () => {
+  const env = await startTestServer();
+  try {
+    const admin = new ClientJar(env.baseUrl);
+    const setupRes = await admin.req('/api/auth/setup', {
+      method: 'POST',
+      body: {
+        schoolName: 'Setup Test Academy',
+        name: 'Principal Setup',
+        empId: 'EMP-1001',
+        email: 'principal@setup.test',
+        password: 'StrongSetupPassword!1'
+      }
+    });
+    assert.equal(setupRes.status, 201);
+
+    // Activate Staff 2 (academic.view=true, academic.edit=false) and Teacher 1
+    const staffInv = await admin.req('/api/users/usr_staff2/invite', { method: 'POST', body: {} });
+    const staffViewOnly = new ClientJar(env.baseUrl);
+    assert.equal((await staffViewOnly.req('/api/auth/activate', {
+      method: 'POST',
+      body: { identifier: 'EMP-102', inviteCode: staffInv.data.oneTimeInviteCode, newPassword: 'StaffPassword!123' }
+    })).status, 200);
+
+    const tInv = await admin.req('/api/users/usr_teacher_1/invite', { method: 'POST', body: {} });
+    const teacher = new ClientJar(env.baseUrl);
+    assert.equal((await teacher.req('/api/auth/activate', {
+      method: 'POST',
+      body: { identifier: 'EMP-201', inviteCode: tInv.data.oneTimeInviteCode, newPassword: 'TeacherPassword!123' }
+    })).status, 200);
+
+    // 1. RBAC checks on /academics-setup.html and /api/setup/*
+    assert.equal((await admin.req('/academics-setup.html')).status, 200);
+    assert.equal((await staffViewOnly.req('/academics-setup.html')).status, 200);
+    assert.equal((await teacher.req('/academics-setup.html')).status, 302);
+    assert.equal((await teacher.req('/api/setup/overview')).status, 403);
+    assert.equal((await staffViewOnly.req('/api/setup/overview')).status, 200);
+    assert.equal((await staffViewOnly.req('/api/setup/rooms', {
+      method: 'POST',
+      body: { roomNumber: '999' }
+    })).status, 403);
+
+    // 2. Overview returns backfilled rooms, classes, subjects, default class-subject mappings & 7 default sessions
+    const ov = await admin.req('/api/setup/overview');
+    assert.equal(ov.status, 200);
+    assert.equal(ov.data.classes.length, 20);
+    assert.ok(ov.data.rooms.length >= 20);
+    assert.equal(ov.data.sessions.sessionCount, 7);
+    assert.ok(ov.data.classes.every((c) => c.subjectCount > 0));
+
+    // 3. Create Room No. 7 and assign to Class 2-A (cls_2a), verify room conflict lock & sync to classes/students
+    const roomCreate = await admin.req('/api/setup/rooms', {
+      method: 'POST',
+      body: {
+        roomNumber: '7',
+        name: 'Ground East Classroom',
+        building: 'Primary Block',
+        floor: 'Ground Floor',
+        capacity: 35,
+        roomType: 'Classroom',
+        assignClassId: 'cls_2a',
+        replaceExisting: true
+      }
+    });
+    assert.equal(roomCreate.status, 201);
+
+    // Trying to assign Room 7 to Class 2-B without replaceExisting must fail 409
+    const roomConflict = await admin.req('/api/setup/classes/cls_2b/room', {
+      method: 'PUT',
+      body: { roomId: roomCreate.data.id, replaceExisting: false }
+    });
+    assert.equal(roomConflict.status, 409);
+
+    const studentsRes = await admin.req('/api/students');
+    const cls2aFromStudents = studentsRes.data.classes.find((c) => c.id === 'cls_2a');
+    assert.ok(cls2aFromStudents.room.includes('Room 7'));
+
+    // 4. Create new class, edit it, assign class teacher (conflict lock + transfer), delete when empty
+    const newCls = await admin.req('/api/setup/classes', {
+      method: 'POST',
+      body: { name: 'Class 12', section: 'B', sortOrder: 21 }
+    });
+    assert.equal(newCls.status, 201);
+
+    // Delete class with students (cls_2a) must fail 409
+    assert.equal((await admin.req('/api/setup/classes/cls_2a', { method: 'DELETE' })).status, 409);
+
+    // Assigning EMP-201 (already CT of Nursery) without replaceExisting must fail 409
+    assert.equal((await admin.req(`/api/setup/classes/${newCls.data.id}/class-teacher`, {
+      method: 'PUT',
+      body: { teacherEmpId: 'EMP-201', replaceExisting: false }
+    })).status, 409);
+
+    // With replaceExisting=true it transfers cleanly
+    assert.equal((await admin.req(`/api/setup/classes/${newCls.data.id}/class-teacher`, {
+      method: 'PUT',
+      body: { teacherEmpId: 'EMP-201', replaceExisting: true }
+    })).status, 200);
+
+    // 5. Create custom subject, assign to Class 2-A & reverse-map to new class
+    const newSub = await admin.req('/api/setup/subjects', {
+      method: 'POST',
+      body: { name: 'Robotics', code: 'ROBO', category: 'Lab', description: 'STEM Robotics Lab' }
+    });
+    assert.equal(newSub.status, 201);
+
+    const mapRes = await admin.req(`/api/setup/classes/cls_2a/subjects`, {
+      method: 'PUT',
+      body: {
+        subjects: [
+          { subjectId: 'sub_eng', periodsPerWeek: 6 },
+          { subjectId: 'sub_math', periodsPerWeek: 6 },
+          { subjectId: newSub.data.id, periodsPerWeek: 2, defaultTeacherEmpId: 'EMP-224' }
+        ]
+      }
+    });
+    assert.equal(mapRes.status, 200);
+    assert.equal(mapRes.data.subjectCount, 3);
+
+    const ovAfterMap = await admin.req('/api/setup/overview');
+    const cls2a = ovAfterMap.data.classes.find((c) => c.id === 'cls_2a');
+    assert.equal(cls2a.subjectCount, 3);
+    assert.equal(cls2a.totalWeeklyPeriods, 14);
+
+    // Academic overview exposes classSubjects mapping for the slot editor
+    const acOv = await admin.req('/api/academic/overview?mode=class');
+    assert.ok(acOv.data.classSubjects.cls_2a.includes(newSub.data.id));
+
+    // Delete empty class & unreferenced subject succeed
+    assert.equal((await admin.req(`/api/setup/classes/${newCls.data.id}`, { method: 'DELETE' })).status, 200);
+    assert.equal((await admin.req(`/api/setup/subjects/${newSub.data.id}`, { method: 'DELETE' })).status, 200);
+
+    // 6. Room delete guard: deleting Room 7 while assigned to Class 2-A fails 409, unassign=1 succeeds and clears cls_2a.room
+    assert.equal((await admin.req(`/api/setup/rooms/${roomCreate.data.id}`, { method: 'DELETE' })).status, 409);
+    assert.equal((await admin.req(`/api/setup/rooms/${roomCreate.data.id}?unassign=1`, { method: 'DELETE' })).status, 200);
+
+    // 7. Auto-generate & save custom 8-session × 40-min schedule with breaks, verify academic/overview & timetable reflect it
+    const genRes = await admin.req('/api/setup/sessions/auto-generate', {
+      method: 'POST',
+      body: {
+        startTime: '08:00',
+        periodMinutes: 40,
+        periodCount: 8,
+        breaks: [
+          { afterSession: 3, durationMinutes: 15, label: 'Morning Break' },
+          { afterSession: 5, durationMinutes: 30, label: 'Lunch' }
+        ]
+      }
+    });
+    assert.equal(genRes.status, 200);
+    assert.equal(genRes.data.slots.length, 10);
+
+    const saveSess = await admin.req('/api/setup/sessions', {
+      method: 'PUT',
+      body: { slots: genRes.data.slots }
+    });
+    assert.equal(saveSess.status, 200);
+    assert.equal(saveSess.data.sessionCount, 8);
+    assert.equal(saveSess.data.summary.totalTeachingMinutes, 320);
+
+    const acAfterSess = await admin.req('/api/academic/overview?mode=class');
+    assert.equal(acAfterSess.data.sessionCount, 8);
+    assert.equal(acAfterSess.data.sessionTimes[1], '08:00 – 08:40');
+    assert.equal(acAfterSess.data.sessionDetails[1].duration_minutes, 40);
+    assert.ok(acAfterSess.data.sessionTimes[8]);
+
+    // Reducing sessions below existing allocated session number (6) must fail 409
+    const shrinkRes = await admin.req('/api/setup/sessions', {
+      method: 'PUT',
+      body: {
+        slots: [
+          { slotType: 'teaching', label: 'Session 1', startTime: '08:00', durationMinutes: 60 }
+        ]
+      }
+    });
+    assert.equal(shrinkRes.status, 409);
+
+    // Timetable API dynamically picks up the 8 sessions
+    const ttRes = await admin.req('/api/timetable?mode=class');
+    assert.equal(ttRes.status, 200);
+    assert.equal(Object.keys(ttRes.data.sessionTimes).length, 8);
   } finally {
     await env.cleanup();
   }

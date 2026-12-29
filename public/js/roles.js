@@ -124,11 +124,19 @@
 
     filtered.forEach(function (u) {
       var isSel = u.id === selectedUserId;
-      var row = S.el('div', 'p-4 border-l-4 flex items-center justify-between gap-3 cursor-pointer transition-colors ' + (
+      var row = S.el('div', 'p-4 border-l-4 flex items-center justify-between gap-3 cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ' + (
         isSel
           ? 'bg-primary-container/25 dark:bg-indigo-950/50 border-primary'
           : 'border-transparent hover:bg-surface-container-low dark:hover:bg-slate-800/40'
       ));
+      row.setAttribute('role', 'button');
+      row.setAttribute('tabindex', '0');
+      row.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          row.click();
+        }
+      });
 
       var left = S.el('div', 'flex items-center gap-3 min-w-0 flex-1');
       var parts = u.name.trim().split(/\s+/);

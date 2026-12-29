@@ -1,9 +1,8 @@
 'use strict';
 
 const BASE_PATH = self.location.pathname.replace(/\/sw\.js$/, '');
-const CACHE_NAME = 'vidyaos-shell-v7';
+const CACHE_NAME = 'vidyaos-shell-v15';
 const PRECACHE_ASSETS = [
-  `${BASE_PATH}/`,
   `${BASE_PATH}/login.html`,
   `${BASE_PATH}/dashboard.html`,
   `${BASE_PATH}/staff-dashboard.html`,
@@ -14,6 +13,7 @@ const PRECACHE_ASSETS = [
   `${BASE_PATH}/fees.html`,
   `${BASE_PATH}/attendance.html`,
   `${BASE_PATH}/academic.html`,
+  `${BASE_PATH}/academics-setup.html`,
   `${BASE_PATH}/timetable.html`,
   `${BASE_PATH}/teacher-timetable.html`,
   `${BASE_PATH}/approvals.html`,
@@ -40,6 +40,7 @@ const PRECACHE_ASSETS = [
   `${BASE_PATH}/js/fees.js`,
   `${BASE_PATH}/js/attendance.js`,
   `${BASE_PATH}/js/academic.js`,
+  `${BASE_PATH}/js/academics-setup.js`,
   `${BASE_PATH}/js/timetable.js`,
   `${BASE_PATH}/js/teacher-timetable.js`,
   `${BASE_PATH}/js/approvals.js`,
@@ -59,7 +60,7 @@ self.addEventListener('install', (event) => {
         PRECACHE_ASSETS.map(async (url) => {
           try {
             const resp = await fetch(url, { cache: 'no-cache' });
-            if (resp && resp.status === 200) {
+            if (resp && resp.status === 200 && !resp.redirected) {
               await cache.put(url, resp);
             }
           } catch {
@@ -90,12 +91,35 @@ self.addEventListener('fetch', (event) => {
 
   event.respondWith(
     (async () => {
+      const isHtml = event.request.mode === 'navigate' || url.pathname.endsWith('.html');
+
+      // Network-first for HTML navigations so deploys propagate immediately and 302s are never cached
+      if (isHtml) {
+        try {
+          const netResp = await fetch(event.request);
+          if (netResp && netResp.status === 200 && netResp.type === 'basic' && !netResp.redirected) {
+            const clone = netResp.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(event.request, clone));
+          }
+          return netResp;
+        } catch {
+          const cachedHtml = await caches.match(event.request, { ignoreSearch: true });
+          if (cachedHtml) return cachedHtml;
+          const fallback = await caches.match(`${BASE_PATH}/login.html`);
+          if (fallback) return fallback;
+          return new Response('Offline — page not cached yet.', {
+            status: 503,
+            headers: { 'Content-Type': 'text/plain; charset=utf-8' }
+          });
+        }
+      }
+
       const cached = await caches.match(event.request, { ignoreSearch: true });
       if (cached) {
         if (navigator.onLine) {
           fetch(event.request)
             .then((netResp) => {
-              if (netResp && netResp.status === 200 && netResp.type === 'basic') {
+              if (netResp && netResp.status === 200 && netResp.type === 'basic' && !netResp.redirected) {
                 caches.open(CACHE_NAME).then((c) => c.put(event.request, netResp));
               }
             })
@@ -106,16 +130,12 @@ self.addEventListener('fetch', (event) => {
 
       try {
         const netResp = await fetch(event.request);
-        if (netResp && netResp.status === 200 && netResp.type === 'basic') {
+        if (netResp && netResp.status === 200 && netResp.type === 'basic' && !netResp.redirected) {
           const clone = netResp.clone();
           caches.open(CACHE_NAME).then((c) => c.put(event.request, clone));
         }
         return netResp;
       } catch {
-        if (event.request.mode === 'navigate') {
-          const fallback = await caches.match(`${BASE_PATH}/login.html`);
-          if (fallback) return fallback;
-        }
         return new Response('Offline — asset not cached yet.', {
           status: 503,
           headers: { 'Content-Type': 'text/plain; charset=utf-8' }

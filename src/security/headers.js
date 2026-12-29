@@ -17,6 +17,15 @@ const CSP_HEADER = [
   "frame-ancestors 'none'"
 ].join('; ');
 
+function isRequestSecure(req) {
+  if (req?.socket?.encrypted) return true;
+  if (process.env.TRUST_PROXY === '1' || process.env.TRUST_PROXY === 'true') {
+    const proto = String(req?.headers?.['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+    return proto === 'https';
+  }
+  return false;
+}
+
 function applySecurityHeaders(req, res, { isApi = false, isLogout = false } = {}) {
   res.setHeader('Content-Security-Policy', CSP_HEADER);
   res.setHeader('X-Frame-Options', 'DENY');
@@ -28,7 +37,7 @@ function applySecurityHeaders(req, res, { isApi = false, isLogout = false } = {}
   res.setHeader('X-DNS-Prefetch-Control', 'off');
   res.setHeader('Vary', 'Sec-Fetch-Dest, Sec-Fetch-Mode, Sec-Fetch-Site');
 
-  if (req && req.socket && req.socket.encrypted) {
+  if (isRequestSecure(req)) {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   }
 
@@ -44,5 +53,6 @@ function applySecurityHeaders(req, res, { isApi = false, isLogout = false } = {}
 
 module.exports = {
   CSP_HEADER,
+  isRequestSecure,
   applySecurityHeaders
 };

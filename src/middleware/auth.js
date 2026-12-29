@@ -1,22 +1,20 @@
 'use strict';
 
 const { generateRandomHex, timingSafeEqualStr, verifySignedSessionId } = require('../security/crypto');
+const { isRequestSecure } = require('../security/headers');
+const { DEFAULT_SCHOOL_ID } = require('../db/schema');
+const { getNowParts, safeJsonParse } = require('../utils/schoolTime');
 const { parseCookies, sendJson, getClientIp } = require('../routes/helpers');
 
 const SESSION_COOKIE_NAME = 'vidya_sid';
-
-function safeJsonParse(raw, fallback) {
-  try {
-    return raw ? JSON.parse(raw) : fallback;
-  } catch {
-    return fallback;
-  }
-}
 
 function sanitizeUser(userRow) {
   if (!userRow) return null;
   return {
     id: userRow.id,
+    schoolId: userRow.school_id || DEFAULT_SCHOOL_ID,
+    schoolCode: userRow.school_code || '',
+    schoolName: userRow.school_name || '',
     empId: userRow.emp_id,
     name: userRow.name,
     email: userRow.email,
@@ -32,6 +30,8 @@ function sanitizeUser(userRow) {
   };
 }
 
+let sessionSweepCounter = 0;
+
 function resolveSession(req, db, hmacSecret) {
   const cookies = parseCookies(req.headers.cookie);
   const rawToken = cookies[SESSION_COOKIE_NAME];
@@ -40,11 +40,17 @@ function resolveSession(req, db, hmacSecret) {
   const sessionId = verifySignedSessionId(rawToken, hmacSecret);
   if (!sessionId) return null;
 
+  if (++sessionSweepCounter % 200 === 0) {
+    try { db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(Date.now()); } catch {}
+  }
+
   const row = db.prepare(`
-    SELECT s.id AS session_id, s.csrf_token, s.academic_year, s.expires_at,
+    SELECT s.id AS session_id, s.school_id AS session_school_id, s.csrf_token, s.academic_year, s.expires_at,
+           sc.code AS school_code, sc.school_name AS school_name, sc.timezone AS school_timezone,
            u.*
     FROM sessions s
-    JOIN users u ON u.id = s.user_id
+    JOIN users u ON u.id = s.user_id AND u.school_id = s.school_id
+    JOIN schools sc ON sc.id = s.school_id
     WHERE s.id = ?
   `).get(sessionId);
 
@@ -56,6 +62,10 @@ function resolveSession(req, db, hmacSecret) {
 
   return {
     sessionId: row.session_id,
+    schoolId: row.session_school_id,
+    schoolCode: row.school_code,
+    schoolName: row.school_name,
+    timezone: row.school_timezone || 'Asia/Kolkata',
     csrfToken: row.csrf_token,
     academicYear: row.academic_year,
     user: sanitizeUser(row)
@@ -141,24 +151,21 @@ function hasTeacherClassAccess(user, classId) {
   return false;
 }
 
-function formatAuditDate() {
-  const d = new Date();
-  const dd = String(d.getDate()).padStart(2, '0');
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const yyyy = d.getFullYear();
-  return `${dd}/${mm}/${yyyy}`;
+function formatAuditDate(timezone) {
+  return getNowParts(timezone).ddmmyyyy;
 }
 
-function recordAuditLog(db, req, actor, action, target, details = '') {
+function recordAuditLog(db, req, actor, action, target, details = '', schoolIdOverride = null) {
   const id = 'aud_' + generateRandomHex(8);
+  const schoolId = schoolIdOverride || actor?.schoolId || actor?.school_id || DEFAULT_SCHOOL_ID;
   const empId = actor?.empId || actor?.emp_id || 'SYSTEM';
   const name = actor?.name || 'System';
   const role = actor?.role || 'system';
   const ip = getClientIp(req);
   db.prepare(`
-    INSERT INTO audit_logs (id, actor_emp_id, actor_name, actor_role, action, target, details, ip, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(id, empId, name, role, action, target, details, ip, formatAuditDate());
+    INSERT INTO audit_logs (id, school_id, actor_emp_id, actor_name, actor_role, action, target, details, ip, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(id, schoolId, empId, name, role, action, target, details, ip, formatAuditDate());
 }
 
 function buildSessionCookie(signedToken, maxAgeSeconds, req, cookiePath = '/') {
@@ -171,7 +178,21 @@ function buildSessionCookie(signedToken, maxAgeSeconds, req, cookiePath = '/') {
   if (maxAgeSeconds != null) {
     parts.push(`Max-Age=${maxAgeSeconds}`);
   }
-  if (req?.socket?.encrypted) {
+  if (isRequestSecure(req)) {
+    parts.push('Secure');
+  }
+  return parts.join('; ');
+}
+
+function buildClearSessionCookie(req, cookiePath = '/') {
+  const parts = [
+    `${SESSION_COOKIE_NAME}=`,
+    `Path=${cookiePath || '/'}`,
+    'Max-Age=0',
+    'HttpOnly',
+    'SameSite=Lax'
+  ];
+  if (isRequestSecure(req)) {
     parts.push('Secure');
   }
   return parts.join('; ');
@@ -188,5 +209,6 @@ module.exports = {
   requirePermission,
   hasTeacherClassAccess,
   recordAuditLog,
-  buildSessionCookie
+  buildSessionCookie,
+  buildClearSessionCookie
 };

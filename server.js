@@ -10,6 +10,7 @@ const { RateLimiter } = require('./src/security/rateLimiter');
 const { openDatabase } = require('./src/db/schema');
 const { seedIfEmpty } = require('./src/db/seed');
 const { resolveSession, verifyFetchMetadataAndOrigin } = require('./src/middleware/auth');
+const { resolvePageIdFromPath, canAccessPage } = require('./src/config/accessPolicy');
 const { sendJson, getClientIp } = require('./src/routes/helpers');
 
 const { handleAuthRoutes, getLandingRouteForUser } = require('./src/routes/authRoutes');
@@ -19,6 +20,7 @@ const { handleStudentsRoutes } = require('./src/routes/studentsRoutes');
 const { handleFeesRoutes } = require('./src/routes/feesRoutes');
 const { handleAttendanceRoutes } = require('./src/routes/attendanceRoutes');
 const { handleAcademicRoutes } = require('./src/routes/academicRoutes');
+const { handleSetupRoutes } = require('./src/routes/setupRoutes');
 const { handleNoticesRoutes } = require('./src/routes/noticesRoutes');
 const { handleMarksRoutes } = require('./src/routes/marksRoutes');
 const { handleHomeworkRoutes } = require('./src/routes/homeworkRoutes');
@@ -39,8 +41,19 @@ const MIME_TYPES = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
-  '.ico': 'image/x-icon'
+  '.ico': 'image/x-icon',
+  '.wasm': 'application/wasm',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2'
 };
+
+const PUBLIC_HTML_PAGES = new Set(['/login.html', '/login']);
+
+function isProtectedHtmlPath(pathname) {
+  if (PUBLIC_HTML_PAGES.has(pathname) || pathname === '/' || pathname === '/index.html') return false;
+  if (pathname.endsWith('.html')) return true;
+  return Boolean(ROUTE_ALIASES[pathname]);
+}
 
 const ROUTE_ALIASES = {
   '/login': 'login.html',
@@ -50,6 +63,7 @@ const ROUTE_ALIASES = {
   '/fees': 'fees.html',
   '/attendance': 'attendance.html',
   '/academic': 'academic.html',
+  '/academics-setup': 'academics-setup.html',
   '/approvals': 'approvals.html',
   '/notices': 'notices.html',
   '/marks': 'marks.html',
@@ -113,14 +127,181 @@ function createAppServer(options = {}) {
       return res.end('404 Not Found');
     }
 
+    // Server-side 302 redirect for unauthenticated online navigation to protected HTML pages
+    const isProtected = isProtectedHtmlPath(pathname);
+    if (!session && isProtected) {
+      res.writeHead(302, { Location: withBase('/login.html'), 'Cache-Control': 'no-store' });
+      return res.end();
+    }
+
+    // Server-side RBAC enforcement for protected HTML pages (blocks unauthorized roles/permissions before HTML is served)
+    if (session && isProtected) {
+      const pageId = resolvePageIdFromPath(mapped);
+      if (pageId && !canAccessPage(session.user, pageId)) {
+        res.writeHead(302, {
+          Location: withBase(getLandingRouteForUser(session.user)),
+          'Cache-Control': 'no-store',
+          Vary: 'Cookie'
+        });
+        return res.end();
+      }
+    }
+
     const ext = path.extname(filePath).toLowerCase();
     const mime = MIME_TYPES[ext] || 'application/octet-stream';
     const headers = { 'Content-Type': mime };
     if (path.basename(filePath) === 'sw.js') {
       headers['Cache-Control'] = 'no-cache, max-age=0';
+    } else if (isProtected && ext === '.html') {
+      headers['Cache-Control'] = 'no-cache, private';
+      headers.Vary = 'Cookie';
     }
     res.writeHead(200, headers);
     fs.createReadStream(filePath).pipe(res);
+  }
+
+  function proxyToClientsFinder(req, res) {
+    const upstreamPort = Number(options.leadProxyPort || process.env.LEAD_UPSTREAM_PORT) || 3050;
+    const isSse = req.url.startsWith('/lead/api/scan/stream');
+    if (isSse) {
+      req.socket?.setTimeout(0);
+      res.setTimeout?.(0);
+    }
+
+    const proxyReq = http.request(
+      {
+        hostname: '127.0.0.1',
+        port: upstreamPort,
+        path: req.url,
+        method: req.method,
+        headers: {
+          ...req.headers,
+          host: req.headers.host || 'localhost',
+          'x-forwarded-host': req.headers.host || 'localhost',
+          'x-forwarded-proto': 'http'
+        }
+      },
+      (proxyRes) => {
+        res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
+        if (isSse) {
+          res.flushHeaders?.();
+        }
+        proxyRes.pipe(res);
+      }
+    );
+
+    proxyReq.on('error', (err) => {
+      if (res.headersSent) {
+        return res.end();
+      }
+      res.writeHead(502, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(
+        `<!doctype html><html><body style="font-family:sans-serif;padding:2rem;"><h2>Clients Finder (/lead) is not running</h2><p>Could not connect to upstream port ${upstreamPort} (${err.code || err.message}).</p><p>Start <code>Clients-Finder-Server</code> or run <code>Start-Clients-Finder.bat</code>, then refresh.</p></body></html>`
+      );
+    });
+
+    if (isSse) {
+      proxyReq.setTimeout(0);
+    }
+
+    res.on('close', () => {
+      if (!proxyReq.destroyed) {
+        proxyReq.destroy();
+      }
+    });
+
+    req.pipe(proxyReq);
+  }
+
+  function proxyToVocalCut(req, res, rawPathname) {
+    if (rawPathname === '/audio') {
+      res.writeHead(302, { Location: '/audio/' });
+      return res.end();
+    }
+
+    if (rawPathname.startsWith('/audio/api/')) {
+      const upstreamPort = Number(options.audioProxyPort || process.env.AUDIO_UPSTREAM_PORT) || 7860;
+      const upstreamPath = req.url.slice('/audio'.length);
+      req.socket?.setTimeout(0);
+      res.setTimeout?.(0);
+
+      const proxyReq = http.request(
+        {
+          hostname: '127.0.0.1',
+          port: upstreamPort,
+          path: upstreamPath,
+          method: req.method,
+          headers: {
+            ...req.headers,
+            host: req.headers.host || 'localhost',
+            'x-forwarded-host': req.headers.host || 'localhost',
+            'x-forwarded-proto': 'http'
+          }
+        },
+        (proxyRes) => {
+          res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
+          proxyRes.pipe(res);
+        }
+      );
+
+      proxyReq.on('error', (err) => {
+        if (res.headersSent) return res.end();
+        res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(
+          JSON.stringify({
+            detail: `VocalCut backend is not running on port ${upstreamPort} (${err.code || err.message}). Start VocalCut-Audio-Server and retry.`
+          })
+        );
+      });
+
+      res.on('close', () => {
+        if (!proxyReq.destroyed) proxyReq.destroy();
+      });
+
+      return req.pipe(proxyReq);
+    }
+
+    // Serve built VocalCut Studio frontend from dist-local/
+    const audioDistDir = path.resolve(
+      options.vocalcutDistDir || process.env.VOCALCUT_DIST_DIR || 'S:\\Gravity Builds\\Mp3\\dist-local'
+    );
+    const relRaw = rawPathname.slice('/audio/'.length);
+    const safeRel = path.normalize(relRaw).replace(/^(\.\.[/\\])+/, '').replace(/^[/\\]+/, '');
+    let filePath = path.resolve(audioDistDir, safeRel || 'index.html');
+
+    if (filePath !== audioDistDir && !filePath.startsWith(audioDistDir + path.sep)) {
+      res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+      return res.end('Forbidden');
+    }
+
+    if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) {
+      filePath = path.join(filePath, 'index.html');
+    }
+
+    if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+      // SPA fallback for client routes without extension
+      if (!path.extname(safeRel)) {
+        filePath = path.join(audioDistDir, 'index.html');
+      } else {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        return res.end('404 Not Found');
+      }
+    }
+
+    if (!fs.existsSync(filePath)) {
+      res.writeHead(503, { 'Content-Type': 'text/html; charset=utf-8' });
+      return res.end(
+        '<!doctype html><html><body style="font-family:sans-serif;padding:2rem;"><h2>VocalCut (/audio) bundle not found</h2><p>Build <code>dist-local</code> inside <code>S:\\Gravity Builds\\Mp3</code>.</p></body></html>'
+      );
+    }
+
+    const ext = path.extname(filePath).toLowerCase();
+    const headers = { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' };
+    if (path.basename(filePath) === 'sw.js' || path.basename(filePath) === 'index.html') {
+      headers['Cache-Control'] = 'no-cache, max-age=0';
+    }
+    res.writeHead(200, headers);
+    return fs.createReadStream(filePath).pipe(res);
   }
 
   async function requestHandler(req, res) {
@@ -138,6 +319,16 @@ function createAppServer(options = {}) {
     } catch {
       applySecurityHeaders(req, res, { isApi: true });
       return sendJson(res, 400, { error: 'Malformed URL path' });
+    }
+
+    // Reverse-proxy /lead -> Clients Finder Tool (bypass VidyaOS CSP so inline UI handlers work)
+    if (rawPathname === '/lead' || rawPathname.startsWith('/lead/')) {
+      return proxyToClientsFinder(req, res);
+    }
+
+    // Serve & proxy /audio -> VocalCut AI Studio + yt-dlp Backend (bypass VidyaOS CSP for embeds/WebAudio)
+    if (rawPathname === '/audio' || rawPathname.startsWith('/audio/')) {
+      return proxyToVocalCut(req, res, rawPathname);
     }
 
     let pathname = rawPathname;
@@ -197,6 +388,7 @@ function createAppServer(options = {}) {
         handleFeesRoutes,
         handleAttendanceRoutes,
         handleAcademicRoutes,
+        handleSetupRoutes,
         handleNoticesRoutes,
         handleMarksRoutes,
         handleHomeworkRoutes,
@@ -217,13 +409,15 @@ function createAppServer(options = {}) {
       const status = err.statusCode && err.statusCode >= 400 && err.statusCode < 500 ? err.statusCode : 500;
       const safeMessage = status < 500 ? err.message : 'Internal server error';
       if (status >= 500) {
-        console.error('[VidyaOS API Error]', err.message);
+        console.error(`[VidyaOS API Error] ${req.method} ${pathname}:`, err.stack || err.message);
       }
       return sendJson(res, status, { error: safeMessage });
     }
   }
 
   const server = http.createServer(requestHandler);
+  server.headersTimeout = 30_000;
+  server.requestTimeout = 60_000;
   const extraServers = [];
 
   server.db = db;

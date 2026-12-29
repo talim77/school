@@ -155,12 +155,17 @@
         targetSel.appendChild(opt);
       });
 
+      var editLink = document.getElementById('editPeriodAllocLink');
+      if (editLink) {
+        editLink.href = 'academic.html?mode=' + encodeURIComponent(mode) + '&targetId=' + encodeURIComponent(data.targetId || '');
+      }
+
       var tbody = document.getElementById('masterGridBody');
       S.clearNode(tbody);
       var days = data.days || ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
       var times = data.sessionTimes || {};
 
-      for (var sNum = 1; sNum <= 8; sNum++) {
+      for (var sNum = 1; sNum <= 7; sNum++) {
         var tr = S.el('tr', '');
         var th = S.el('th', 'py-3 px-4 font-semibold text-on-surface dark:text-white whitespace-nowrap bg-surface-container-low/40 dark:bg-slate-950/30');
         th.scope = 'row';
@@ -170,8 +175,11 @@
 
         days.forEach(function (dayCode) {
           var td = S.el('td', 'py-2.5 px-3 align-top min-w-[130px]');
-          var match = (data.allocations || []).find(function (a) {
-            return a.session_number === sNum && (a.day_of_week === dayCode || a.day_of_week === 'MON-SAT');
+          var exact = (data.allocations || []).find(function (a) {
+            return a.session_number === sNum && a.day_of_week === dayCode;
+          });
+          var match = exact || (data.allocations || []).find(function (a) {
+            return a.session_number === sNum && a.day_of_week === 'MON-SAT';
           });
           if (match) {
             var box = S.el('div', 'p-2 rounded-lg bg-primary-container/35 dark:bg-primary/25 border border-primary/20 dark:border-primary/40');

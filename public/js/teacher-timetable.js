@@ -12,7 +12,7 @@
     var allocs = data.allocations || [];
     document.getElementById('myPeriodsBadge').textContent = allocs.length + ' Slot(s) / Day';
 
-    for (var sNum = 1; sNum <= 8; sNum++) {
+    for (var sNum = 1; sNum <= 7; sNum++) {
       var tr = S.el('tr', '');
       var th = S.el('th', 'py-3 px-4 font-semibold text-on-surface dark:text-white whitespace-nowrap bg-surface-container-low/40 dark:bg-slate-950/30');
       th.scope = 'row';
@@ -87,10 +87,51 @@
     }
   }
 
+  var selectedTeacherEmpId = '';
+
   async function loadTimetable() {
     try {
-      var data = await App.api('/api/teacher/timetable');
+      var url = '/api/teacher/timetable';
+      if (App.state.user && App.state.user.role === 'admin' && selectedTeacherEmpId) {
+        url += '?teacherEmpId=' + encodeURIComponent(selectedTeacherEmpId);
+      }
+      var data = await App.api(url);
       renderMyTimetable(data);
+    } catch (err) {
+      App.showToast(err.message, true);
+    }
+  }
+
+  async function initAdminTeacherSelector() {
+    var wrap = document.getElementById('adminTeacherSelectWrap');
+    var sel = document.getElementById('adminTeacherSelect');
+    if (!wrap || !sel) return;
+    try {
+      var res = await App.api('/api/users');
+      var teachers = (res.users || []).filter(function (u) { return u.role === 'teacher' && u.active; });
+      S.clearNode(sel);
+      if (teachers.length === 0) {
+        sel.appendChild(S.el('option', '', 'No active teachers'));
+        wrap.classList.remove('hidden');
+        wrap.classList.add('flex');
+        return;
+      }
+      teachers.forEach(function (t) {
+        var opt = S.el('option', '', t.name + ' (' + t.empId + (t.specialtySubject ? ' · ' + t.specialtySubject : '') + ')');
+        opt.value = t.empId;
+        sel.appendChild(opt);
+      });
+      var qEmp = new URLSearchParams(window.location.search).get('teacherEmpId');
+      selectedTeacherEmpId = (qEmp && teachers.some(function (t) { return t.empId === qEmp.toUpperCase(); }))
+        ? qEmp.toUpperCase()
+        : teachers[0].empId;
+      sel.value = selectedTeacherEmpId;
+      sel.addEventListener('change', async function () {
+        selectedTeacherEmpId = sel.value;
+        await loadTimetable();
+      });
+      wrap.classList.remove('hidden');
+      wrap.classList.add('flex');
     } catch (err) {
       App.showToast(err.message, true);
     }
@@ -105,6 +146,7 @@
 
     if (state.user.role === 'admin') {
       document.getElementById('leaveApplyForm').classList.add('hidden');
+      await initAdminTeacherSelector();
     } else {
       document.getElementById('leaveApplyForm').addEventListener('submit', async function (e) {
         e.preventDefault();

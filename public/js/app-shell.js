@@ -22,8 +22,9 @@
   var sessionState = {
     csrfToken: '',
     user: null,
+    allowedPages: null,
     academicYear: '2026-27',
-    schoolName: 'St. Xavier Public School',
+    schoolName: 'VidyaOS School ERP',
     affiliation: 'CBSE · Affiliation',
     academicYears: []
   };
@@ -47,7 +48,8 @@
     settings: 'M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z',
     directory: 'M12 5.9c1.16 0 2.1.94 2.1 2.1s-.94 2.1-2.1 2.1S9.9 9.16 9.9 8s.94-2.1 2.1-2.1m0 9c2.97 0 6.1 1.46 6.1 2.1v1.1H5.9V17c0-.64 3.13-2.1 6.1-2.1M12 4C9.79 4 8 5.79 8 8s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm0 9c-2.67 0-8 1.34-8 4v3h16v-3c0-2.66-5.33-4-8-4z',
     timetable: 'M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z',
-    notifications: 'M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z'
+    notifications: 'M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z',
+    chevronDown: 'M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z'
   };
 
   function makeSvgIcon(name, className) {
@@ -130,13 +132,13 @@
   function showToast(message, isError) {
     var el = document.getElementById('vidyaToast');
     if (!el) return;
+    // Reposition toast to top-right below header so it never occludes bottom-right Save buttons
+    el.className = 'fixed top-20 right-5 z-50 flex items-center gap-2.5 px-4 py-3 rounded-xl bg-slate-900 text-white text-sm font-medium shadow-lg border border-slate-700 max-w-sm';
     S.clearNode(el);
     var dot = S.el('span', 'w-2 h-2 rounded-full shrink-0 ' + (isError ? 'bg-rose-400' : 'bg-emerald-400'));
     var txt = S.el('span', '', message);
     el.appendChild(dot);
     el.appendChild(txt);
-    el.classList.remove('hidden');
-    el.classList.add('flex');
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(function () {
       el.classList.add('hidden');
@@ -181,26 +183,105 @@
     return data;
   }
 
-  function getNavItemsForUser(user) {
+  var ADMIN_NAV_GROUPS_STORAGE_KEY = 'vidyaos_admin_nav_groups';
+
+  function loadAdminNavGroupState() {
+    try {
+      var raw = localStorage.getItem(ADMIN_NAV_GROUPS_STORAGE_KEY);
+      var parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function saveAdminNavGroupState(stateMap) {
+    try {
+      localStorage.setItem(ADMIN_NAV_GROUPS_STORAGE_KEY, JSON.stringify(stateMap));
+    } catch (e) {}
+  }
+
+  function getAdminNavGroups() {
+    return [
+      {
+        id: 'governance',
+        label: 'Governance & Admin',
+        defaultOpen: true,
+        items: [
+          { id: 'approvals', label: 'Approvals & Audit', href: appUrl('/approvals.html'), icon: 'approvals' },
+          { id: 'roles', label: 'Roles & Permissions', href: appUrl('/roles.html'), icon: 'roles' },
+          { id: 'settings', label: 'School Settings', href: appUrl('/settings.html'), icon: 'settings' },
+          { id: 'profile', label: 'My Profile & Security', href: appUrl('/profile.html'), icon: 'profile' }
+        ]
+      },
+      {
+        id: 'admissions',
+        label: 'Admissions & People',
+        defaultOpen: false,
+        items: [
+          { id: 'students', label: 'Students & Admissions', href: appUrl('/students.html'), icon: 'students' },
+          { id: 'directory', label: 'Teachers & Staff', href: appUrl('/directory.html'), icon: 'directory' }
+        ]
+      },
+      {
+        id: 'finance',
+        label: 'Finance & Billing',
+        defaultOpen: false,
+        items: [
+          { id: 'fees', label: 'Fees & Billing', href: appUrl('/fees.html'), icon: 'fees' }
+        ]
+      },
+      {
+        id: 'academics',
+        label: 'Academics & Classroom',
+        defaultOpen: false,
+        items: [
+          { id: 'academics-setup', label: 'Classes, Rooms & Subjects', href: appUrl('/academics-setup.html'), icon: 'settings' },
+          { id: 'academic', label: 'Academic Matrix', href: appUrl('/academic.html'), icon: 'academic' },
+          { id: 'timetable', label: 'Timetable & Substitutes', href: appUrl('/timetable.html'), icon: 'timetable' },
+          { id: 'attendance', label: 'Attendance Monitor', href: appUrl('/attendance.html'), icon: 'attendance' },
+          { id: 'marks', label: 'Exam Marks Review', href: appUrl('/marks.html'), icon: 'marks' },
+          { id: 'homework', label: 'Homework Monitor', href: appUrl('/homework.html'), icon: 'academic' },
+          { id: 'teacher-timetable', label: 'Faculty Timetable & Leave', href: appUrl('/teacher-timetable.html'), icon: 'timetable' }
+        ]
+      },
+      {
+        id: 'communication',
+        label: 'Communication & Alerts',
+        defaultOpen: false,
+        items: [
+          { id: 'notices', label: 'Notices & Circulars', href: appUrl('/notices.html'), icon: 'notices' },
+          { id: 'notifications', label: 'Notifications & Sync', href: appUrl('/notifications.html'), icon: 'notifications' }
+        ]
+      },
+      {
+        id: 'workspaces',
+        label: 'Operations & Workspaces',
+        defaultOpen: false,
+        items: [
+          { id: 'staff-dashboard', label: 'Operations Desk', href: appUrl('/staff-dashboard.html'), icon: 'dashboard' },
+          { id: 'teacher-dashboard', label: 'Faculty Workspace', href: appUrl('/teacher-dashboard.html'), icon: 'dashboard' }
+        ]
+      }
+    ];
+  }
+
+  function filterByAllowedPages(items, allowedPages) {
+    if (!Array.isArray(allowedPages)) return items;
+    var allowSet = new Set(allowedPages);
+    return items.filter(function (item) {
+      return allowSet.has(item.id);
+    });
+  }
+
+  function getNavItemsForUser(user, allowedPages) {
     if (!user) return [];
     if (user.role === 'admin') {
-      return [
-        { id: 'dashboard', label: 'Dashboard', href: appUrl('/dashboard.html'), icon: 'dashboard' },
-        { id: 'students', label: 'Students & Admissions', href: appUrl('/students.html'), icon: 'students' },
-        { id: 'directory', label: 'Teachers & Staff', href: appUrl('/directory.html'), icon: 'directory' },
-        { id: 'fees', label: 'Fees & Billing', href: appUrl('/fees.html'), icon: 'fees' },
-        { id: 'roles', label: 'Roles & Permissions', href: appUrl('/roles.html'), icon: 'roles' },
-        { id: 'academic', label: 'Academic Matrix', href: appUrl('/academic.html'), icon: 'academic' },
-        { id: 'timetable', label: 'Timetable & Substitutes', href: appUrl('/timetable.html'), icon: 'timetable' },
-        { id: 'approvals', label: 'Approvals & Audit', href: appUrl('/approvals.html'), icon: 'approvals' },
-        { id: 'attendance', label: 'Attendance Monitor', href: appUrl('/attendance.html'), icon: 'attendance' },
-        { id: 'notices', label: 'Notices & Circulars', href: appUrl('/notices.html'), icon: 'notices' },
-        { id: 'marks', label: 'Exam Marks Review', href: appUrl('/marks.html'), icon: 'marks' },
-        { id: 'homework', label: 'Homework Monitor', href: appUrl('/homework.html'), icon: 'academic' },
-        { id: 'settings', label: 'School Settings', href: appUrl('/settings.html'), icon: 'settings' },
-        { id: 'notifications', label: 'Notifications & Sync', href: appUrl('/notifications.html'), icon: 'notifications' },
-        { id: 'profile', label: 'My Profile & Security', href: appUrl('/profile.html'), icon: 'profile' }
-      ];
+      var all = [{ id: 'dashboard', label: 'Dashboard', href: appUrl('/dashboard.html'), icon: 'dashboard' }];
+      getAdminNavGroups().forEach(function (g) {
+        g.items.forEach(function (it) { all.push(it); });
+      });
+      return filterByAllowedPages(all, allowedPages);
     }
     if (user.role === 'staff') {
       var items = [
@@ -209,11 +290,20 @@
       if (user.permissions?.students?.view) {
         items.push({ id: 'students', label: 'Students & Admissions', href: appUrl('/students.html'), icon: 'students' });
       }
-      items.push({ id: 'directory', label: 'Teachers & Staff', href: appUrl('/directory.html'), icon: 'directory' });
+      var canDirectory = Boolean(
+        user.permissions?.students?.view ||
+        user.permissions?.academic?.view ||
+        user.permissions?.timetable?.view ||
+        user.permissions?.notices?.view
+      );
+      if (canDirectory) {
+        items.push({ id: 'directory', label: 'Teachers & Staff', href: appUrl('/directory.html'), icon: 'directory' });
+      }
       if (user.permissions?.fees?.view) {
         items.push({ id: 'fees', label: 'Fees & Billing', href: appUrl('/fees.html'), icon: 'fees' });
       }
       if (user.permissions?.academic?.view) {
+        items.push({ id: 'academics-setup', label: 'Classes, Rooms & Subjects', href: appUrl('/academics-setup.html'), icon: 'settings' });
         items.push({ id: 'academic', label: 'Academic Matrix', href: appUrl('/academic.html'), icon: 'academic' });
       }
       if (user.permissions?.timetable?.view) {
@@ -224,10 +314,10 @@
       }
       items.push({ id: 'notifications', label: 'Notifications & Sync', href: appUrl('/notifications.html'), icon: 'notifications' });
       items.push({ id: 'profile', label: 'My Profile & Security', href: appUrl('/profile.html'), icon: 'profile' });
-      return items;
+      return filterByAllowedPages(items, allowedPages);
     }
     if (user.role === 'teacher') {
-      return [
+      var teacherItems = [
         { id: 'teacher-dashboard', label: 'Teacher Workspace', href: appUrl('/teacher-dashboard.html'), icon: 'dashboard' },
         { id: 'attendance', label: 'Mark Attendance', href: appUrl('/attendance.html'), icon: 'attendance' },
         { id: 'marks', label: 'Exam Marks Entry', href: appUrl('/marks.html'), icon: 'marks' },
@@ -237,8 +327,31 @@
         { id: 'notifications', label: 'Notifications & Sync', href: appUrl('/notifications.html'), icon: 'notifications' },
         { id: 'profile', label: 'My Profile & Security', href: appUrl('/profile.html'), icon: 'profile' }
       ];
+      return filterByAllowedPages(teacherItems, allowedPages);
     }
     return [];
+  }
+
+  function buildNavLink(item, activePageId, compact) {
+    var isActive = item.id === activePageId;
+    var a = S.el('a', 'flex items-center gap-3 rounded-lg transition-colors ' + (
+      compact ? 'py-2 text-[13px] ' : 'py-2.5 text-sm '
+    ) + (
+      isActive
+        ? 'text-white font-semibold border-l-4 border-primary-fixed pl-3 pr-2 bg-white/15'
+        : 'text-indigo-200 pl-4 pr-2 hover:bg-white/10 hover:text-white'
+    ));
+    a.href = item.href;
+    if (isActive) a.setAttribute('aria-current', 'page');
+    if (item.planned) {
+      a.addEventListener('click', function (e) {
+        e.preventDefault();
+        showToast(item.label + ' — UI scheduled in Batch 2 (API hook ready).');
+      });
+    }
+    a.appendChild(makeSvgIcon(item.icon, compact ? 'w-4 h-4 shrink-0' : 'w-5 h-5 shrink-0'));
+    a.appendChild(S.el('span', 'truncate', item.label));
+    return a;
   }
 
   function renderSidebar(activePageId) {
@@ -249,6 +362,10 @@
     var user = sessionState.user;
 
     if (schoolEl) schoolEl.textContent = sessionState.schoolName;
+    if (sessionState.schoolName && document.title) {
+      var baseTitle = document.title.split('|')[0].trim();
+      document.title = baseTitle + ' | ' + sessionState.schoolName;
+    }
     if (roleBadgeEl && user) {
       var roleLabel = user.role === 'admin' ? 'Principal (Admin)' : (user.role === 'staff' ? 'Staff Counter' : 'Teacher Portal');
       roleBadgeEl.textContent = roleLabel;
@@ -259,27 +376,83 @@
 
     if (!navEl) return;
     S.clearNode(navEl);
-    var items = getNavItemsForUser(user);
 
-    items.forEach(function (item) {
-      var isActive = item.id === activePageId;
-      var a = S.el('a', 'flex items-center gap-3 py-2.5 rounded-lg text-sm transition-colors ' + (
-        isActive
-          ? 'text-white font-semibold border-l-4 border-primary-fixed pl-3 bg-white/15'
-          : 'text-indigo-200 pl-4 hover:bg-white/10 hover:text-white'
-      ));
-      a.href = item.href;
-      if (isActive) a.setAttribute('aria-current', 'page');
-      if (item.planned) {
-        a.addEventListener('click', function (e) {
-          e.preventDefault();
-          showToast(item.label + ' — UI scheduled in Batch 2 (API hook ready).');
+    if (user && user.role === 'admin') {
+      var topItems = filterByAllowedPages(
+        [{ id: 'dashboard', label: 'Dashboard', href: appUrl('/dashboard.html'), icon: 'dashboard' }],
+        sessionState.allowedPages
+      );
+      topItems.forEach(function (item) {
+        navEl.appendChild(buildNavLink(item, activePageId, false));
+      });
+
+      var savedGroups = loadAdminNavGroupState();
+      var groups = getAdminNavGroups();
+
+      groups.forEach(function (group) {
+        var visibleItems = filterByAllowedPages(group.items, sessionState.allowedPages);
+        if (visibleItems.length === 0) return;
+
+        var hasActive = visibleItems.some(function (it) { return it.id === activePageId; });
+        var isOpen = hasActive
+          ? true
+          : (typeof savedGroups[group.id] === 'boolean' ? savedGroups[group.id] : Boolean(group.defaultOpen));
+
+        var section = S.el('div', 'mt-2');
+        var panelId = 'adminNavGroup_' + group.id;
+
+        var toggleBtn = S.el('button', 'w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-[11px] font-semibold uppercase tracking-wider transition-colors ' + (
+          hasActive
+            ? 'text-white bg-white/10 hover:bg-white/15'
+            : 'text-indigo-200/90 hover:text-white hover:bg-white/10'
+        ));
+        toggleBtn.type = 'button';
+        toggleBtn.setAttribute('aria-expanded', String(isOpen));
+        toggleBtn.setAttribute('aria-controls', panelId);
+
+        var labelSpan = S.el('span', 'truncate text-left', group.label);
+        var arrowIcon = makeSvgIcon('chevronDown', 'w-4 h-4 shrink-0 transition-transform duration-200' + (isOpen ? ' rotate-180' : ''));
+        toggleBtn.appendChild(labelSpan);
+        toggleBtn.appendChild(arrowIcon);
+
+        var listWrap = S.el('div', 'mt-1 ml-1 pl-2 border-l border-white/10 flex flex-col gap-0.5' + (isOpen ? '' : ' hidden'));
+        listWrap.id = panelId;
+
+        visibleItems.forEach(function (item) {
+          listWrap.appendChild(buildNavLink(item, activePageId, true));
         });
-      }
-      a.appendChild(makeSvgIcon(item.icon, 'w-5 h-5 shrink-0'));
-      a.appendChild(S.el('span', 'truncate', item.label));
-      navEl.appendChild(a);
+
+        toggleBtn.addEventListener('click', function () {
+          var nextOpen = listWrap.classList.contains('hidden');
+          listWrap.classList.toggle('hidden', !nextOpen);
+          toggleBtn.setAttribute('aria-expanded', String(nextOpen));
+          arrowIcon.classList.toggle('rotate-180', nextOpen);
+          var latest = loadAdminNavGroupState();
+          latest[group.id] = nextOpen;
+          saveAdminNavGroupState(latest);
+        });
+
+        section.appendChild(toggleBtn);
+        section.appendChild(listWrap);
+        navEl.appendChild(section);
+      });
+    } else {
+      var items = getNavItemsForUser(user, sessionState.allowedPages);
+      items.forEach(function (item) {
+        navEl.appendChild(buildNavLink(item, activePageId, false));
+      });
+    }
+
+    // Add convenient Sign Out action at the bottom of the sidebar
+    var signOutBtn = S.el('button', 'mt-3 w-full flex items-center gap-3 py-2.5 pl-4 pr-3 rounded-lg text-sm text-rose-200 hover:bg-rose-500/20 hover:text-white transition-colors text-left');
+    signOutBtn.type = 'button';
+    signOutBtn.appendChild(makeSvgIcon('logout', 'w-5 h-5 shrink-0'));
+    signOutBtn.appendChild(S.el('span', 'truncate', 'Sign Out'));
+    signOutBtn.addEventListener('click', function () {
+      var hdrLogout = document.getElementById('logoutBtn');
+      if (hdrLogout) hdrLogout.click();
     });
+    navEl.appendChild(signOutBtn);
   }
 
   async function updateSyncStatusPill() {
@@ -309,82 +482,108 @@
     }
   }
 
+  var flushInFlight = false;
+
+  function currentOwnerKey() {
+    if (!sessionState.user) return '';
+    return (sessionState.user.schoolId || 'sch_default') + ':' + sessionState.user.id;
+  }
+
   async function flushOfflineQueue() {
-    if (!navigator.onLine || !sessionState.user) {
+    if (flushInFlight || !navigator.onLine || !sessionState.user) {
       await updateSyncStatusPill();
       return { synced: 0 };
     }
-    var queue = await ODB.getQueue();
-    if (queue.length === 0) {
-      await updateSyncStatusPill();
-      return { synced: 0 };
-    }
-
+    flushInFlight = true;
     var synced = 0;
-    var attItems = queue.filter(function (q) { return q.kind === 'attendance_save'; });
-    if (attItems.length > 0) {
-      try {
-        var res = await api('/api/attendance/sync-batch', {
-          method: 'POST',
-          body: {
-            items: attItems.map(function (q) {
-              return {
-                queueId: q.queueId,
-                classId: q.payload.classId,
-                date: q.payload.date,
-                deviceId: q.deviceId,
-                entries: q.payload.entries
-              };
-            })
-          }
-        });
-        for (const r of (res.results || [])) {
-          if (r.ok) {
-            await ODB.removeQueueItem(r.queueId);
-            synced += 1;
-          }
-        }
-      } catch (e) {}
-    }
+    var failed = 0;
+    try {
+      var myOwner = currentOwnerKey();
+      var allQueue = await ODB.getQueue();
+      // Strict cross-user isolation: never replay another user's queued mutations!
+      var queue = allQueue.filter(function (q) { return q.ownerKey === myOwner; });
+      if (queue.length === 0) {
+        await updateSyncStatusPill();
+        return { synced: 0 };
+      }
 
-    var feeItems = queue.filter(function (q) { return q.kind === 'fee_collect'; });
-    for (const fq of feeItems) {
-      try {
-        await api('/api/fees/collect', {
-          method: 'POST',
-          body: fq.payload
-        });
-        await ODB.removeQueueItem(fq.queueId);
-        synced += 1;
-      } catch (e) {
-        if (e.status === 409) {
+      var attItems = queue.filter(function (q) { return q.kind === 'attendance_save'; });
+      if (attItems.length > 0) {
+        try {
+          var res = await api('/api/attendance/sync-batch', {
+            method: 'POST',
+            body: {
+              items: attItems.map(function (q) {
+                return {
+                  queueId: q.queueId,
+                  classId: q.payload.classId,
+                  date: q.payload.date,
+                  deviceId: q.deviceId,
+                  entries: q.payload.entries
+                };
+              })
+            }
+          });
+          for (const r of (res.results || [])) {
+            if (r.ok) {
+              await ODB.removeQueueItem(r.queueId);
+              synced += 1;
+            } else {
+              failed += 1;
+              if (ODB.updateQueueItem) {
+                await ODB.updateQueueItem(r.queueId, { lastError: r.error || 'Rejected by server' });
+              }
+            }
+          }
+        } catch (e) {}
+      }
+
+      var feeItems = queue.filter(function (q) { return q.kind === 'fee_collect'; });
+      for (const fq of feeItems) {
+        try {
+          await api('/api/fees/collect', {
+            method: 'POST',
+            body: fq.payload
+          });
           await ODB.removeQueueItem(fq.queueId);
+          synced += 1;
+        } catch (e) {
+          failed += 1;
+          if (ODB.updateQueueItem) {
+            await ODB.updateQueueItem(fq.queueId, { lastError: e.message || 'Sync failed (' + (e.status || 'err') + ')' });
+          }
         }
       }
-    }
 
-    var marksItems = queue.filter(function (q) { return q.kind === 'marks_save'; });
-    for (const mq of marksItems) {
-      try {
-        await api('/api/marks/save', {
-          method: 'POST',
-          body: mq.payload
-        });
-        await ODB.removeQueueItem(mq.queueId);
-        synced += 1;
-      } catch (e) {
-        if (e.status === 423 || e.status === 403 || e.status === 400) {
+      var marksItems = queue.filter(function (q) { return q.kind === 'marks_save'; });
+      for (const mq of marksItems) {
+        try {
+          await api('/api/marks/save', {
+            method: 'POST',
+            body: mq.payload
+          });
           await ODB.removeQueueItem(mq.queueId);
+          synced += 1;
+        } catch (e) {
+          failed += 1;
+          if (ODB.updateQueueItem) {
+            await ODB.updateQueueItem(mq.queueId, { lastError: e.message || 'Sync failed (' + (e.status || 'err') + ')' });
+          }
         }
       }
-    }
 
-    await updateSyncStatusPill();
-    if (synced > 0) {
-      showToast('Synced ' + synced + ' offline item(s) to server.');
-      window.dispatchEvent(new CustomEvent('vidyaos:synced', { detail: { synced: synced } }));
+      await updateSyncStatusPill();
+      if (synced > 0) {
+        showToast('Synced ' + synced + ' offline item(s) to server.');
+        window.dispatchEvent(new CustomEvent('vidyaos:synced', { detail: { synced: synced } }));
+      }
+      if (failed > 0) {
+        showToast(failed + ' queued item(s) need attention. Open Sync Center to review or discard.', 'error');
+      }
+      return { synced: synced, failed: failed };
+    } finally {
+      flushInFlight = false;
     }
-    return { synced: synced };
   }
 
   function wireHeaderControls() {
@@ -425,27 +624,36 @@
       ayBadge.textContent = 'AY ' + sessionState.academicYear;
     }
 
-    // Logout button
+    // Logout button — clears ALL IndexedDB auth & data caches (zero offline bypass)
     var logoutBtn = document.getElementById('logoutBtn');
     if (logoutBtn) {
       logoutBtn.addEventListener('click', async function () {
+        logoutBtn.disabled = true;
         try {
           await api('/api/auth/logout', { method: 'POST', body: {} });
         } catch (e) {}
-        await ODB.clearCacheByPrefix('user_');
+        if (ODB.clearAllCache) await ODB.clearAllCache();
         global.location.href = appUrl('/login.html');
       });
     }
 
-    // Mobile drawer toggle
+    // Mobile drawer toggle (focus-safe & invisible when closed)
     var drawerBtn = document.getElementById('mobileMenuBtn');
     var sidebar = document.getElementById('appSidebar');
     var backdrop = document.getElementById('sidebarBackdrop');
     function setDrawer(open) {
       if (!sidebar || !backdrop) return;
       sidebar.classList.toggle('-translate-x-full', !open);
+      sidebar.classList.toggle('invisible', !open);
+      sidebar.classList.toggle('lg:visible', true);
       backdrop.classList.toggle('hidden', !open);
-      if (drawerBtn) drawerBtn.setAttribute('aria-expanded', String(open));
+      if (drawerBtn) {
+        drawerBtn.setAttribute('aria-expanded', String(open));
+        if (!open) drawerBtn.focus();
+      }
+    }
+    if (sidebar && sidebar.classList.contains('-translate-x-full')) {
+      sidebar.classList.add('invisible', 'lg:visible');
     }
     if (drawerBtn && sidebar && backdrop) {
       drawerBtn.addEventListener('click', function () {
@@ -454,7 +662,10 @@
       });
       backdrop.addEventListener('click', function () { setDrawer(false); });
       document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape') setDrawer(false);
+        if (e.key === 'Escape') {
+          if (!sidebar.classList.contains('-translate-x-full')) setDrawer(false);
+          if (searchResults) searchResults.classList.add('hidden');
+        }
       });
     }
 
@@ -517,6 +728,9 @@
       if (status.authenticated) {
         await ODB.setCache('last_auth_status', {
           user: status.user,
+          allowedPages: status.allowedPages || null,
+          schoolId: status.schoolId,
+          schoolCode: status.schoolCode,
           academicYear: status.academicYear,
           schoolName: status.schoolName,
           affiliation: status.affiliation,
@@ -542,10 +756,18 @@
       return null;
     }
 
+    if (Array.isArray(status.allowedPages) && activePageId && !status.allowedPages.includes(activePageId)) {
+      global.location.href = appUrl(status.landingUrl || '/login.html');
+      return null;
+    }
+
     sessionState.csrfToken = status.csrfToken || '';
     sessionState.user = status.user;
+    sessionState.allowedPages = Array.isArray(status.allowedPages) ? status.allowedPages : null;
     sessionState.academicYear = status.academicYear || '2026-27';
-    sessionState.schoolName = status.schoolName || 'St. Xavier Public School';
+    sessionState.schoolId = status.schoolId || (status.user && status.user.schoolId) || 'sch_default';
+    sessionState.schoolCode = status.schoolCode || (status.user && status.user.schoolCode) || '';
+    sessionState.schoolName = status.schoolName || 'VidyaOS School ERP';
     sessionState.affiliation = status.affiliation || 'CBSE · Affiliation';
     sessionState.academicYears = status.academicYears || [];
 

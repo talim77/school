@@ -40,7 +40,7 @@ function timingSafeEqualStr(a, b) {
 }
 
 function hashSecret(secret, saltHex = generateRandomHex(16)) {
-  const clean = String(secret || '').trim();
+  const clean = String(secret == null ? '' : secret);
   if (!clean) {
     throw new Error('Secret cannot be empty');
   }
@@ -52,10 +52,32 @@ function hashSecret(secret, saltHex = generateRandomHex(16)) {
   };
 }
 
+function hashSecretAsync(secret, saltHex = generateRandomHex(16)) {
+  return new Promise((resolve, reject) => {
+    const clean = String(secret == null ? '' : secret);
+    if (!clean) return reject(new Error('Secret cannot be empty'));
+    const saltBytes = Buffer.from(saltHex, 'hex');
+    crypto.pbkdf2(clean, saltBytes, PBKDF2_ITERATIONS, PBKDF2_KEYLEN, PBKDF2_DIGEST, (err, derived) => {
+      if (err) return reject(err);
+      resolve({ salt: saltHex, hash: `pbkdf2_${derived.toString('hex')}` });
+    });
+  });
+}
+
 function verifySecret(secret, saltHex, expectedHash) {
   if (!secret || !saltHex || !expectedHash) return false;
   try {
     const { hash } = hashSecret(secret, saltHex);
+    return timingSafeEqualStr(hash, expectedHash);
+  } catch {
+    return false;
+  }
+}
+
+async function verifySecretAsync(secret, saltHex, expectedHash) {
+  if (!secret || !saltHex || !expectedHash) return false;
+  try {
+    const { hash } = await hashSecretAsync(secret, saltHex);
     return timingSafeEqualStr(hash, expectedHash);
   } catch {
     return false;
@@ -125,7 +147,9 @@ module.exports = {
   generateInviteCode,
   timingSafeEqualStr,
   hashSecret,
+  hashSecretAsync,
   verifySecret,
+  verifySecretAsync,
   loadOrCreateHmacSecret,
   signSessionId,
   verifySignedSessionId,

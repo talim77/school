@@ -17,17 +17,17 @@
     });
 
     (series || []).forEach(function (pt) {
-      var col = S.el('div', 'flex-1 flex flex-col items-center gap-1.5 h-full justify-end min-w-0');
-      var bars = S.el('div', 'w-full flex items-end justify-center gap-1.5 h-full');
-      var enrolledH = Math.max(8, Math.round((pt.enrolled / maxVal) * 100));
-      var capacityH = Math.max(8, Math.round((pt.capacity / maxVal) * 100));
+      var col = S.el('div', 'flex-1 flex flex-col items-center gap-2 justify-end min-w-0');
+      var bars = S.el('div', 'w-full h-40 flex items-end justify-center gap-1.5');
+      var enrolledPx = Math.max(8, Math.round((pt.enrolled / maxVal) * 150));
+      var capacityPx = Math.max(8, Math.round((pt.capacity / maxVal) * 150));
 
-      var barA = S.el('div', 'w-4 sm:w-6 bg-primary rounded-t transition-all');
-      barA.style.height = enrolledH + '%';
+      var barA = S.el('div', 'w-4 sm:w-7 bg-primary rounded-t transition-all');
+      barA.style.height = enrolledPx + 'px';
       barA.title = pt.stage + ' Enrolled: ' + pt.enrolled + ' students (' + pt.classCount + ' classes)';
 
-      var barB = S.el('div', 'w-4 sm:w-6 bg-primary-container rounded-t');
-      barB.style.height = capacityH + '%';
+      var barB = S.el('div', 'w-4 sm:w-7 bg-primary-container rounded-t transition-all');
+      barB.style.height = capacityPx + 'px';
       barB.title = pt.stage + ' Capacity: ' + pt.capacity + ' seats';
 
       bars.appendChild(barA);
@@ -101,7 +101,11 @@
       tr.appendChild(S.el('td', 'py-3 px-3 text-right font-medium text-rose-700 dark:text-rose-400 tabular-nums', r.absent));
 
       var rateTd = S.el('td', 'py-3 pl-3 text-right');
-      rateTd.appendChild(S.el('span', 'px-2 py-0.5 rounded-full text-xs font-semibold bg-secondary-container text-on-secondary-container tabular-nums', r.attendancePct + '%'));
+      var pctText = r.attendancePct === null || r.attendancePct === undefined ? 'Unmarked' : (r.attendancePct + '%');
+      var badgeCls = r.attendancePct === null || r.attendancePct === undefined
+        ? 'px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+        : 'px-2 py-0.5 rounded-full text-xs font-semibold bg-secondary-container text-on-secondary-container tabular-nums';
+      rateTd.appendChild(S.el('span', badgeCls, pctText));
       tr.appendChild(rateTd);
       tbody.appendChild(tr);
     });
@@ -131,7 +135,7 @@
     document.getElementById('dashDateSub').textContent = 'Real-time institutional overview · ' + data.today + ' · AY ' + data.academicYear;
     document.getElementById('kpiStudents').textContent = Number(data.kpis.totalStudents).toLocaleString('en-IN');
     document.getElementById('kpiStudentsSub').textContent = data.kpis.newAdmissions + ' new admissions · ' + (data.kpis.totalClasses || 0) + ' classes · ' + (data.kpis.totalTeachers || 0) + ' teachers';
-    document.getElementById('kpiAttendance').textContent = data.kpis.todayAttendancePct + '%';
+    document.getElementById('kpiAttendance').textContent = data.kpis.todayAttendancePct === null || data.kpis.todayAttendancePct === undefined ? '—' : (data.kpis.todayAttendancePct + '%');
     document.getElementById('kpiFeeToday').textContent = S.formatINR(data.kpis.todayFeeCollection);
     document.getElementById('kpiPendingDues').textContent = 'Pending School Dues ' + S.formatINR(data.kpis.pendingDues);
     document.getElementById('kpiApprovals').textContent = String(data.kpis.pendingApprovals);
@@ -149,6 +153,10 @@
       await ODB.setCache('dashboard_summary_' + App.state.academicYear, data);
       renderSummary(data, user);
     } catch (err) {
+      if (err && err.status === 403 && user && user.role === 'staff') {
+        window.location.href = App.url('/staff-dashboard.html');
+        return;
+      }
       var cached = await ODB.getCache('dashboard_summary_' + App.state.academicYear);
       if (cached) {
         renderSummary(cached, user);
@@ -159,11 +167,18 @@
     }
   }
 
+  function csvCell(val) {
+    var s = String(val == null ? '' : val);
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return '"' + s.replace(/"/g, '""') + '"';
+  }
+
   function exportCsvReport() {
     if (!latestSummary) return;
     var lines = ['Class,Total Students,Present,Absent,Attendance %'];
     (latestSummary.classSummary || []).forEach(function (r) {
-      lines.push([r.className, r.totalStudents, r.present, r.absent, r.attendancePct + '%'].join(','));
+      var pct = r.attendancePct === null || r.attendancePct === undefined ? 'Unmarked' : (r.attendancePct + '%');
+      lines.push([csvCell(r.className), r.totalStudents, r.present, r.absent, csvCell(pct)].join(','));
     });
     var blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
     var url = URL.createObjectURL(blob);
@@ -173,15 +188,17 @@
     document.body.appendChild(a);
     a.click();
     a.remove();
-    URL.revokeObjectURL(url);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
   }
 
   async function boot() {
-    var state = await App.initProtectedPage('dashboard', ['admin', 'staff']);
+    var state = await App.initProtectedPage('dashboard', ['admin']);
     if (!state) return;
     if (state.user.role !== 'admin') {
       var cta = document.getElementById('manageRolesCta');
       if (cta) cta.classList.add('hidden');
+      var attLink = document.getElementById('openAttendanceLink');
+      if (attLink) attLink.classList.add('hidden');
     }
     document.getElementById('exportReportBtn').addEventListener('click', exportCsvReport);
     window.addEventListener('vidyaos:synced', loadSummary);

@@ -60,6 +60,35 @@
   container-type: inline-size;
 }
 
+/* Prevent header search input from overlapping AY selector at 1024px–1380px */
+header search {
+  min-width: 0;
+  max-width: 24rem;
+}
+@media (max-width: 1380px) {
+  header #syncStatusText {
+    display: none;
+  }
+  header #syncStatusPill {
+    padding-left: 0.55rem;
+    padding-right: 0.55rem;
+  }
+}
+@media (max-width: 1023px) {
+  header search {
+    display: none !important;
+  }
+}
+
+/* Guarantee exactly one clean native chevron on <select> (prevents double arrows) */
+select {
+  appearance: auto !important;
+  -webkit-appearance: menulist !important;
+  -moz-appearance: menulist !important;
+  background-image: none !important;
+  padding-right: 0.75rem !important;
+}
+
 @media print {
   aside,
   header,
@@ -69,9 +98,21 @@
   .print-only {
     display: block !important;
   }
-  body {
+  .lg\:pl-60 {
+    padding-left: 0 !important;
+  }
+  body,
+  main,
+  dialog[open] {
     background: #ffffff !important;
     color: #000000 !important;
+  }
+  body:has(dialog[open]) main {
+    display: none !important;
+  }
+  dialog[open] * {
+    color: #000000 !important;
+    background: transparent !important;
   }
 }
 

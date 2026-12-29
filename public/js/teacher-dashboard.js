@@ -104,16 +104,64 @@
     }
   }
 
-  async function boot() {
-    var state = await App.initProtectedPage('teacher-dashboard', ['teacher', 'admin']);
-    if (!state) return;
+  var selectedTeacherEmpId = '';
 
+  async function loadDashboard() {
     try {
-      var data = await App.api('/api/teacher/dashboard');
+      var url = '/api/teacher/dashboard';
+      if (App.state.user && App.state.user.role === 'admin' && selectedTeacherEmpId) {
+        url += '?teacherEmpId=' + encodeURIComponent(selectedTeacherEmpId);
+      }
+      var data = await App.api(url);
       renderDashboard(data);
     } catch (err) {
       App.showToast(err.message, true);
     }
+  }
+
+  async function initAdminTeacherSelector() {
+    var wrap = document.getElementById('adminTeacherSelectWrap');
+    var sel = document.getElementById('adminTeacherSelect');
+    if (!wrap || !sel) return;
+    try {
+      var res = await App.api('/api/users');
+      var teachers = (res.users || []).filter(function (u) { return u.role === 'teacher' && u.active; });
+      S.clearNode(sel);
+      if (teachers.length === 0) {
+        sel.appendChild(S.el('option', '', 'No active teachers'));
+        wrap.classList.remove('hidden');
+        wrap.classList.add('flex');
+        return;
+      }
+      teachers.forEach(function (t) {
+        var opt = S.el('option', '', t.name + ' (' + t.empId + (t.specialtySubject ? ' · ' + t.specialtySubject : '') + ')');
+        opt.value = t.empId;
+        sel.appendChild(opt);
+      });
+      var qEmp = new URLSearchParams(window.location.search).get('teacherEmpId');
+      selectedTeacherEmpId = (qEmp && teachers.some(function (t) { return t.empId === qEmp.toUpperCase(); }))
+        ? qEmp.toUpperCase()
+        : teachers[0].empId;
+      sel.value = selectedTeacherEmpId;
+      sel.addEventListener('change', async function () {
+        selectedTeacherEmpId = sel.value;
+        await loadDashboard();
+      });
+      wrap.classList.remove('hidden');
+      wrap.classList.add('flex');
+    } catch (err) {
+      App.showToast(err.message, true);
+    }
+  }
+
+  async function boot() {
+    var state = await App.initProtectedPage('teacher-dashboard', ['teacher', 'admin']);
+    if (!state) return;
+
+    if (state.user.role === 'admin') {
+      await initAdminTeacherSelector();
+    }
+    await loadDashboard();
   }
 
   boot();

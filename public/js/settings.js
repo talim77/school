@@ -141,6 +141,8 @@
 
     document.getElementById('addAcademicYearForm').addEventListener('submit', async function (e) {
       e.preventDefault();
+      var submitBtn = e.target.querySelector('button[type="submit"]');
+      if (submitBtn) submitBtn.disabled = true;
       try {
         await App.api('/api/settings/academic-year', {
           method: 'POST',
@@ -155,6 +157,8 @@
         await loadSettings();
       } catch (err) {
         App.showToast(err.message, true);
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
       }
     });
 

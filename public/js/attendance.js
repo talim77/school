@@ -179,23 +179,26 @@
       var query = '?date=' + encodeURIComponent(dateStr) + (classId ? '&classId=' + encodeURIComponent(classId) : '');
       var data = await App.api('/api/attendance/workspace' + query);
       await ODB.setCache(cacheKey, data);
-      if (data.workspace) {
-        await ODB.setCache('att_ws_latest', data);
+      if (data.workspace && data.workspace.classInfo) {
+        await ODB.setCache('att_ws_' + data.workspace.classInfo.id + '_' + dateStr, data);
       }
       applyWorkspace(data);
     } catch (err) {
-      var cached = (await ODB.getCache(cacheKey)) || (await ODB.getCache('att_ws_latest'));
+      var cached = await ODB.getCache(cacheKey);
       if (cached) {
         applyWorkspace(cached);
         App.showToast('Offline mode — loaded cached class roster.');
       } else {
-        App.showToast(err.message, true);
+        App.showToast(navigator.onLine ? err.message : 'Offline and no cached roster for this class/date.', true);
       }
     }
   }
 
   async function saveAndSyncAttendance() {
     if (!currentWorkspace) return;
+    var btn = document.getElementById('saveSyncBtn');
+    if (btn && btn.disabled) return;
+    if (btn) btn.disabled = true;
     var payload = {
       classId: currentWorkspace.classInfo.id,
       date: currentWorkspace.date,
@@ -221,6 +224,8 @@
       } else {
         App.showToast(err.message, true);
       }
+    } finally {
+      if (btn) btn.disabled = currentWorkspace && currentWorkspace.lock && !currentWorkspace.lock.editable && App.state.user.role !== 'admin';
     }
   }
 
@@ -280,7 +285,9 @@
       loadWorkspace(document.getElementById('classSelect').value);
     });
 
-    await loadWorkspace();
+    var params = new URLSearchParams(window.location.search);
+    var initialClassId = params.get('classId') || '';
+    await loadWorkspace(initialClassId || undefined);
   }
 
   boot();

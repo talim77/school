@@ -81,7 +81,8 @@
         actions.appendChild(ackBtn);
       }
 
-      if (canPublish) {
+      var canModifyCircular = canPublish && !(App.state.user && App.state.user.role === 'staff' && n.publishedByRole === 'admin');
+      if (canModifyCircular) {
         var pinBtn = S.el('button', 'px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors ' + (
           n.isPinned
             ? 'bg-primary text-white border-primary'
@@ -222,7 +223,7 @@
 
     if (session.user.role === 'staff' && !session.user.permissions?.notices?.view) {
       App.showToast('You do not have permission to view Notices.', true);
-      window.location.href = App.url('/dashboard.html');
+      window.location.href = App.url('/staff-dashboard.html');
       return;
     }
 

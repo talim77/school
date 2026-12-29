@@ -91,7 +91,7 @@
       document.getElementById('dirKpiTotal').textContent = String(res.counts?.total || 0);
       document.getElementById('dirKpiTeachers').textContent = String(res.counts?.teachers || 0);
       document.getElementById('dirKpiStaff').textContent = String(res.counts?.staff || 0);
-      document.getElementById('dirKpiHomerooms').textContent = (res.counts?.homeroomAssigned || 0) + ' / 20';
+      document.getElementById('dirKpiHomerooms').textContent = (res.counts?.homeroomAssigned || 0) + ' / ' + (res.counts?.totalClasses || 0);
       document.getElementById('manageRolesBtn').classList.toggle('hidden', !res.canManageRoles);
 
       if (document.getElementById('dirSpecialtyFilter').options.length <= 1) {
@@ -99,6 +99,11 @@
       }
       renderDirectory(currentEntries);
     } catch (err) {
+      if (err && err.status === 403 && App.state.user && App.state.user.role === 'staff') {
+        App.showToast('You do not have permission to view Employee Directory.', true);
+        window.location.href = App.url('/staff-dashboard.html');
+        return;
+      }
       App.showToast(err.message, true);
     }
   }

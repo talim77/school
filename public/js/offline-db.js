@@ -84,6 +84,20 @@
     }
   }
 
+  async function clearAllCache() {
+    try {
+      var db = await openDB();
+      return await new Promise(function (resolve) {
+        var tx = db.transaction('cache', 'readwrite');
+        tx.objectStore('cache').clear();
+        tx.oncomplete = function () { resolve(true); };
+        tx.onerror = function () { resolve(false); };
+      });
+    } catch (e) {
+      return false;
+    }
+  }
+
   function getDeviceTag() {
     try {
       var id = localStorage.getItem('vidyaos_device_id');
@@ -110,14 +124,19 @@
     return 'OFF-' + getDeviceTag() + '-' + String(seq).padStart(3, '0');
   }
 
-  async function enqueue(kind, payload) {
+  async function enqueue(kind, payload, ownerKey) {
     var db = await openDB();
     var queueId = 'q_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+    var resolvedOwner = ownerKey || (global.VidyaApp && global.VidyaApp.state && global.VidyaApp.state.user
+      ? ((global.VidyaApp.state.user.schoolId || 'sch_default') + ':' + global.VidyaApp.state.user.id)
+      : '');
     var item = {
       queueId: queueId,
       kind: kind,
+      ownerKey: resolvedOwner,
       deviceId: getDeviceTag(),
       payload: payload,
+      lastError: '',
       createdAt: new Date().toISOString()
     };
     await new Promise(function (resolve, reject) {
@@ -127,6 +146,24 @@
       tx.onerror = function () { reject(tx.error); };
     });
     return item;
+  }
+
+  async function updateQueueItem(queueId, patch) {
+    try {
+      var db = await openDB();
+      await new Promise(function (resolve) {
+        var tx = db.transaction('sync_queue', 'readwrite');
+        var store = tx.objectStore('sync_queue');
+        var req = store.get(queueId);
+        req.onsuccess = function () {
+          if (req.result) {
+            store.put(Object.assign({}, req.result, patch));
+          }
+        };
+        tx.oncomplete = function () { resolve(); };
+        tx.onerror = function () { resolve(); };
+      });
+    } catch (e) {}
   }
 
   async function getQueue() {
@@ -159,9 +196,11 @@
     setCache: setCache,
     getCache: getCache,
     clearCacheByPrefix: clearCacheByPrefix,
+    clearAllCache: clearAllCache,
     getDeviceTag: getDeviceTag,
     nextOfflineSerial: nextOfflineSerial,
     enqueue: enqueue,
+    updateQueueItem: updateQueueItem,
     getQueue: getQueue,
     removeQueueItem: removeQueueItem
   };

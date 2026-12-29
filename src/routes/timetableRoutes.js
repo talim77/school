@@ -9,59 +9,41 @@ const {
   recordAuditLog
 } = require('../middleware/auth');
 const { sendJson, readJsonBody } = require('./helpers');
-const { formatTodayDDMMYYYY } = require('../db/seed');
+const {
+  getSchoolTimezone,
+  formatTodayDDMMYYYY,
+  parseDDMMYYYY,
+  ddmmyyyyToSortKey,
+  dayCodeForDateStr,
+  compareDateWithToday,
+  getActiveAcademicYear,
+  runInTransaction,
+  safeJsonParse
+} = require('../utils/schoolTime');
+const { getSessionConfig } = require('../utils/schoolSessions');
 
 const VALID_DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 const VALID_LEAVE_TYPES = ['Casual Leave', 'Medical Leave', 'Duty / Exam Leave', 'Half-Day'];
-const SESSION_TIMES = {
-  1: '09:00 – 09:45',
-  2: '09:45 – 10:30',
-  3: '10:30 – 11:15',
-  4: '11:30 – 12:15',
-  5: '12:15 – 01:00',
-  6: '01:45 – 02:30',
-  7: '02:30 – 03:15',
-  8: '03:15 – 04:00'
-};
 
-function parseDDMMYYYY(str) {
-  const m = String(str || '').trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-  if (!m) return null;
-  const d = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
-  if (Number.isNaN(d.getTime())) return null;
-  return d;
-}
-
-function dayCodeForDateStr(dateStr) {
-  const d = parseDDMMYYYY(dateStr);
-  if (!d) return 'MON';
-  const idx = d.getDay(); // 0=Sun..6=Sat
-  const map = ['MON', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
-  return map[idx] || 'MON';
-}
-
-/**
- * Screens #16, #17, #18:
- * - Screen #16: Timetable & Smart Substitution Manager (Admin & Staff with timetable perms)
- * - Screen #17: Teacher Workspace Dashboard (Teacher & Admin)
- * - Screen #18: Teacher My Timetable & Leave Requests (Teacher & Admin)
- */
 async function handleTimetableRoutes(req, res, pathname, ctx) {
   const { db, session } = ctx;
 
-  // GET /api/timetable?mode=class|teacher&targetId=...&date=DD/MM/YYYY
+  // GET /api/timetable
   if (req.method === 'GET' && pathname === '/api/timetable') {
     if (!requireAuth(req, res, ctx)) return true;
     if (!requirePermission(res, session.user, 'timetable', 'view')) return true;
 
+    const schoolId = session.schoolId;
+    const { sessionTimes: SESSION_TIMES } = getSessionConfig(db, schoolId);
+    const tz = getSchoolTimezone(db, schoolId);
     const urlObj = new URL(req.url, 'http://localhost');
-    const ay = session.academicYear || '2026-27';
+    const ay = session.academicYear || getActiveAcademicYear(db, schoolId);
     const mode = sanitizeText(urlObj.searchParams.get('mode') || 'class', 16) === 'teacher' ? 'teacher' : 'class';
-    const dateStr = sanitizeText(urlObj.searchParams.get('date') || formatTodayDDMMYYYY(), 20);
+    const dateStr = sanitizeText(urlObj.searchParams.get('date') || formatTodayDDMMYYYY(tz), 20);
 
-    const classes = db.prepare('SELECT id, display_name, room, class_teacher_emp_id FROM classes ORDER BY sort_order ASC').all();
-    const teachers = db.prepare("SELECT id, emp_id, name, specialty_subject FROM users WHERE role = 'teacher' AND active = 1 ORDER BY emp_id ASC").all();
-    const subjects = db.prepare('SELECT id, name, code FROM subjects ORDER BY name ASC').all();
+    const classes = db.prepare('SELECT id, display_name, room, class_teacher_emp_id FROM classes WHERE school_id = ? ORDER BY sort_order ASC').all(schoolId);
+    const teachers = db.prepare("SELECT id, emp_id, name, specialty_subject FROM users WHERE school_id = ? AND role = 'teacher' AND active = 1 ORDER BY emp_id ASC").all(schoolId);
+    const subjects = db.prepare('SELECT id, name, code FROM subjects WHERE school_id = ? ORDER BY name ASC').all(schoolId);
 
     let targetId = sanitizeText(urlObj.searchParams.get('targetId') || '', 40);
     if (mode === 'class' && !classes.some((c) => c.id === targetId)) {
@@ -72,99 +54,93 @@ async function handleTimetableRoutes(req, res, pathname, ctx) {
     }
 
     const whereClause = mode === 'class' ? 'a.class_id = ?' : 'a.teacher_emp_id = ?';
-    const rawAllocs = db.prepare(`
+    const rawAllocs = targetId ? db.prepare(`
       SELECT a.*, c.display_name AS class_name, c.room AS class_room,
              s.name AS subject_name, s.code AS subject_code, u.name AS teacher_name
       FROM session_allocations a
-      JOIN classes c ON c.id = a.class_id
-      JOIN subjects s ON s.id = a.subject_id
-      JOIN users u ON u.emp_id = a.teacher_emp_id
-      WHERE a.academic_year = ? AND ${whereClause}
+      JOIN classes c ON c.id = a.class_id AND c.school_id = a.school_id
+      JOIN subjects s ON s.id = a.subject_id AND s.school_id = a.school_id
+      JOIN users u ON u.emp_id = a.teacher_emp_id AND u.school_id = a.school_id
+      WHERE a.school_id = ? AND a.academic_year = ? AND ${whereClause}
       ORDER BY a.session_number ASC
-    `).all(ay, targetId);
+    `).all(schoolId, ay, targetId) : [];
 
     const subWhere = mode === 'class' ? 'sub.class_id = ?' : '(sub.substitute_teacher_emp_id = ? OR sub.absent_teacher_emp_id = ?)';
-    const subParams = mode === 'class' ? [ay, dateStr, targetId] : [ay, dateStr, targetId, targetId];
-    const dateSubs = db.prepare(`
+    const subParams = mode === 'class' ? [schoolId, ay, dateStr, targetId] : [schoolId, ay, dateStr, targetId, targetId];
+    const dateSubs = targetId ? db.prepare(`
       SELECT sub.*, c.display_name AS class_name, s.name AS subject_name,
              u1.name AS absent_teacher_name, u2.name AS substitute_teacher_name
       FROM substitutions sub
-      JOIN classes c ON c.id = sub.class_id
-      JOIN subjects s ON s.id = sub.subject_id
-      JOIN users u1 ON u1.emp_id = sub.absent_teacher_emp_id
-      JOIN users u2 ON u2.emp_id = sub.substitute_teacher_emp_id
-      WHERE sub.academic_year = ? AND sub.sub_date = ? AND ${subWhere}
+      JOIN classes c ON c.id = sub.class_id AND c.school_id = sub.school_id
+      JOIN subjects s ON s.id = sub.subject_id AND s.school_id = sub.school_id
+      JOIN users u1 ON u1.emp_id = sub.absent_teacher_emp_id AND u1.school_id = sub.school_id
+      JOIN users u2 ON u2.emp_id = sub.substitute_teacher_emp_id AND u2.school_id = sub.school_id
+      WHERE sub.school_id = ? AND sub.academic_year = ? AND sub.sub_date = ? AND ${subWhere}
       ORDER BY sub.session_number ASC
-    `).all(...subParams);
+    `).all(...subParams) : [];
 
     return sendJson(res, 200, {
-      academicYear: ay,
-      mode,
-      targetId,
-      date: dateStr,
+      academicYear: ay, mode, targetId, date: dateStr,
       canEdit: hasPermission(session.user, 'timetable', 'edit'),
-      sessionTimes: SESSION_TIMES,
-      days: VALID_DAYS,
-      classes,
-      teachers,
-      subjects,
-      allocations: rawAllocs,
-      substitutions: dateSubs
+      sessionTimes: SESSION_TIMES, days: VALID_DAYS,
+      classes, teachers, subjects, allocations: rawAllocs, substitutions: dateSubs
     });
   }
 
-  // GET /api/timetable/substitutions?date=DD/MM/YYYY
+  // GET /api/timetable/substitutions
   if (req.method === 'GET' && pathname === '/api/timetable/substitutions') {
     if (!requireAuth(req, res, ctx)) return true;
     if (!requirePermission(res, session.user, 'timetable', 'view')) return true;
 
+    const schoolId = session.schoolId;
+    const { sessionTimes: SESSION_TIMES, sessionCount } = getSessionConfig(db, schoolId);
+    const tz = getSchoolTimezone(db, schoolId);
     const urlObj = new URL(req.url, 'http://localhost');
-    const ay = session.academicYear || '2026-27';
-    const dateStr = sanitizeText(urlObj.searchParams.get('date') || formatTodayDDMMYYYY(), 20);
+    const ay = session.academicYear || getActiveAcademicYear(db, schoolId);
+    const dateStr = sanitizeText(urlObj.searchParams.get('date') || formatTodayDDMMYYYY(tz), 20);
+    if (!parseDDMMYYYY(dateStr)) {
+      return sendJson(res, 400, { error: 'Invalid date format. Use DD/MM/YYYY.' });
+    }
     const dayCode = dayCodeForDateStr(dateStr);
 
     const leavesOnDate = db.prepare(`
       SELECT * FROM teacher_leaves
-      WHERE leave_date = ? AND status IN ('Approved', 'Pending')
+      WHERE school_id = ? AND leave_date = ? AND status IN ('Approved', 'Pending')
       ORDER BY CASE status WHEN 'Approved' THEN 0 ELSE 1 END, teacher_emp_id ASC
-    `).all(dateStr);
+    `).all(schoolId, dateStr);
 
     const allTeachers = db.prepare(`
       SELECT id, emp_id, name, specialty_subject, assigned_classes_json
-      FROM users WHERE role = 'teacher' AND active = 1 ORDER BY emp_id ASC
-    `).all();
+      FROM users WHERE school_id = ? AND role = 'teacher' AND active = 1 ORDER BY emp_id ASC
+    `).all(schoolId);
 
-    const dayAllocs = db.prepare(`
+    const dayAllocs = dayCode === 'SUN' ? [] : db.prepare(`
       SELECT a.*, c.display_name AS class_name, c.room AS class_room,
              s.name AS subject_name, u.name AS teacher_name
       FROM session_allocations a
-      JOIN classes c ON c.id = a.class_id
-      JOIN subjects s ON s.id = a.subject_id
-      JOIN users u ON u.emp_id = a.teacher_emp_id
-      WHERE a.academic_year = ? AND a.day_of_week IN ('MON-SAT', ?)
+      JOIN classes c ON c.id = a.class_id AND c.school_id = a.school_id
+      JOIN subjects s ON s.id = a.subject_id AND s.school_id = a.school_id
+      JOIN users u ON u.emp_id = a.teacher_emp_id AND u.school_id = a.school_id
+      WHERE a.school_id = ? AND a.academic_year = ? AND a.day_of_week IN ('MON-SAT', ?)
       ORDER BY a.session_number ASC, c.sort_order ASC
-    `).all(ay, dayCode);
+    `).all(schoolId, ay, dayCode);
 
     const activeSubs = db.prepare(`
       SELECT sub.*, c.display_name AS class_name, s.name AS subject_name,
              u1.name AS absent_teacher_name, u2.name AS substitute_teacher_name
       FROM substitutions sub
-      JOIN classes c ON c.id = sub.class_id
-      JOIN subjects s ON s.id = sub.subject_id
-      JOIN users u1 ON u1.emp_id = sub.absent_teacher_emp_id
-      JOIN users u2 ON u2.emp_id = sub.substitute_teacher_emp_id
-      WHERE sub.academic_year = ? AND sub.sub_date = ?
+      JOIN classes c ON c.id = sub.class_id AND c.school_id = sub.school_id
+      JOIN subjects s ON s.id = sub.subject_id AND s.school_id = sub.school_id
+      JOIN users u1 ON u1.emp_id = sub.absent_teacher_emp_id AND u1.school_id = sub.school_id
+      JOIN users u2 ON u2.emp_id = sub.substitute_teacher_emp_id AND u2.school_id = sub.school_id
+      WHERE sub.school_id = ? AND sub.academic_year = ? AND sub.sub_date = ?
       ORDER BY sub.session_number ASC, c.sort_order ASC
-    `).all(ay, dateStr);
+    `).all(schoolId, ay, dateStr);
 
-    // Compute daily load & leave set to rank smart substitute candidates
-    const approvedLeaveSet = new Set(
-      leavesOnDate.filter((l) => l.status === 'Approved').map((l) => l.teacher_emp_id)
-    );
-
+    const approvedLeaveSet = new Set(leavesOnDate.filter((l) => l.status === 'Approved').map((l) => l.teacher_emp_id));
     const loadCount = new Map();
     const busyBySession = new Map();
-    for (let s = 1; s <= 8; s++) busyBySession.set(s, new Set());
+    for (let s = 1; s <= sessionCount; s++) busyBySession.set(s, new Set());
     for (const a of dayAllocs) {
       busyBySession.get(a.session_number)?.add(a.teacher_emp_id);
       loadCount.set(a.teacher_emp_id, (loadCount.get(a.teacher_emp_id) || 0) + 1);
@@ -174,7 +150,6 @@ async function handleTimetableRoutes(req, res, pathname, ctx) {
       loadCount.set(sub.substitute_teacher_emp_id, (loadCount.get(sub.substitute_teacher_emp_id) || 0) + 1);
     }
 
-    // Build affected slots for teachers on leave (or allow manual slot selection)
     const leaveEmpSet = new Set(leavesOnDate.map((l) => l.teacher_emp_id));
     const subKeyMap = new Map(activeSubs.map((s) => [`${s.session_number}|${s.class_id}`, s]));
 
@@ -187,9 +162,7 @@ async function handleTimetableRoutes(req, res, pathname, ctx) {
         const candidates = allTeachers
           .filter((t) => t.emp_id !== a.teacher_emp_id && !approvedLeaveSet.has(t.emp_id) && !busySet.has(t.emp_id))
           .map((t) => ({
-            empId: t.emp_id,
-            name: t.name,
-            specialty: t.specialty_subject,
+            empId: t.emp_id, name: t.name, specialty: t.specialty_subject,
             specialtyMatch: t.specialty_subject === a.subject_name,
             dailyLoad: loadCount.get(t.emp_id) || 0
           }))
@@ -200,43 +173,33 @@ async function handleTimetableRoutes(req, res, pathname, ctx) {
           .slice(0, 12);
 
         return {
-          sessionNumber: a.session_number,
-          sessionTime: SESSION_TIMES[a.session_number],
-          classId: a.class_id,
-          className: a.class_name,
-          classRoom: a.class_room,
-          subjectId: a.subject_id,
-          subjectName: a.subject_name,
-          absentTeacherEmpId: a.teacher_emp_id,
-          absentTeacherName: a.teacher_name,
-          leaveStatus: leaveRow?.status || 'Pending',
-          existingSubstitution: existingSub,
-          candidates
+          sessionNumber: a.session_number, sessionTime: SESSION_TIMES[a.session_number],
+          classId: a.class_id, className: a.class_name, classRoom: a.class_room,
+          subjectId: a.subject_id, subjectName: a.subject_name,
+          absentTeacherEmpId: a.teacher_emp_id, absentTeacherName: a.teacher_name,
+          leaveStatus: leaveRow?.status || 'Pending', existingSubstitution: existingSub, candidates
         };
       });
 
     return sendJson(res, 200, {
-      academicYear: ay,
-      date: dateStr,
-      dayCode,
+      academicYear: ay, date: dateStr, dayCode,
       canEdit: hasPermission(session.user, 'timetable', 'edit'),
-      sessionTimes: SESSION_TIMES,
-      leavesOnDate,
-      affectedSlots,
-      substitutions: activeSubs,
-      allAllocations: dayAllocs,
-      teachers: allTeachers
+      sessionTimes: SESSION_TIMES, leavesOnDate, affectedSlots,
+      substitutions: activeSubs, allAllocations: dayAllocs, teachers: allTeachers
     });
   }
 
-  // POST /api/timetable/substitutions (assign a smart substitute with 4-way conflict check)
+  // POST /api/timetable/substitutions (Atomic 4-way lock)
   if (req.method === 'POST' && pathname === '/api/timetable/substitutions') {
     if (!requireAuth(req, res, ctx)) return true;
     if (!requirePermission(res, session.user, 'timetable', 'edit')) return true;
 
+    const schoolId = session.schoolId;
+    const { sessionCount } = getSessionConfig(db, schoolId);
+    const tz = getSchoolTimezone(db, schoolId);
     const body = await readJsonBody(req);
-    const ay = session.academicYear || '2026-27';
-    const subDate = sanitizeText(body.date || formatTodayDDMMYYYY(), 20);
+    const ay = session.academicYear || getActiveAcademicYear(db, schoolId);
+    const subDate = sanitizeText(body.date || formatTodayDDMMYYYY(tz), 20);
     const dayCode = dayCodeForDateStr(subDate);
     const sessionNum = Number(body.sessionNumber);
     const classId = sanitizeText(body.classId, 40);
@@ -246,79 +209,84 @@ async function handleTimetableRoutes(req, res, pathname, ctx) {
     const reason = sanitizeText(body.reason || 'Cover for absent teacher', 160);
 
     if (!parseDDMMYYYY(subDate)) {
-      return sendJson(res, 400, { error: 'Substitution date must be in DD/MM/YYYY format.' });
+      return sendJson(res, 400, { error: 'Substitution date must be a valid DD/MM/YYYY date.' });
     }
-    if (!Number.isInteger(sessionNum) || sessionNum < 1 || sessionNum > 8 || !classId || !subjectId || !absentEmpId || !subEmpId) {
-      return sendJson(res, 400, { error: 'Date, Session (1-8), Class, Subject, Absent Teacher, and Substitute Teacher are required.' });
+    if (dayCode === 'SUN') {
+      return sendJson(res, 400, { error: 'Substitutions cannot be scheduled on Sunday.' });
+    }
+    if (!Number.isInteger(sessionNum) || sessionNum < 1 || sessionNum > sessionCount || !classId || !subjectId || !absentEmpId || !subEmpId) {
+      return sendJson(res, 400, { error: `Date, Session (1-${sessionCount}), Class, Subject, Absent Teacher, and Substitute Teacher are required.` });
     }
     if (absentEmpId === subEmpId) {
       return sendJson(res, 400, { error: 'Substitute teacher cannot be the same as the absent teacher.' });
     }
 
-    const cls = db.prepare('SELECT id, display_name FROM classes WHERE id = ?').get(classId);
-    const sub = db.prepare('SELECT id, name FROM subjects WHERE id = ?').get(subjectId);
-    const subTeacher = db.prepare("SELECT emp_id, name FROM users WHERE emp_id = ? AND role = 'teacher' AND active = 1").get(subEmpId);
-    if (!cls || !sub || !subTeacher) {
-      return sendJson(res, 400, { error: 'Invalid Class, Subject, or active Substitute Teacher.' });
+    let id;
+    try {
+      id = runInTransaction(db, () => {
+        const cls = db.prepare('SELECT id, display_name FROM classes WHERE id = ? AND school_id = ?').get(classId, schoolId);
+        const sub = db.prepare('SELECT id, name FROM subjects WHERE id = ? AND school_id = ?').get(subjectId, schoolId);
+        const absentTeacher = db.prepare("SELECT emp_id, name FROM users WHERE school_id = ? AND emp_id = ? AND role = 'teacher'").get(schoolId, absentEmpId);
+        const subTeacher = db.prepare("SELECT emp_id, name FROM users WHERE school_id = ? AND emp_id = ? AND role = 'teacher' AND active = 1").get(schoolId, subEmpId);
+        if (!cls || !sub || !absentTeacher || !subTeacher) {
+          throw Object.assign(new Error('Invalid Class, Subject, Absent Teacher, or active Substitute Teacher.'), { statusCode: 400 });
+        }
+
+        const onLeave = db.prepare("SELECT id FROM teacher_leaves WHERE school_id = ? AND teacher_emp_id = ? AND leave_date = ? AND status = 'Approved'")
+          .get(schoolId, subEmpId, subDate);
+        if (onLeave) {
+          throw Object.assign(new Error(`Conflict: ${subTeacher.name} (${subEmpId}) is on Approved Leave on ${subDate}.`), { statusCode: 409 });
+        }
+
+        const regularBusy = db.prepare(`
+          SELECT a.id, c.display_name AS class_name, s.name AS subject_name
+          FROM session_allocations a
+          JOIN classes c ON c.id = a.class_id AND c.school_id = a.school_id
+          JOIN subjects s ON s.id = a.subject_id AND s.school_id = a.school_id
+          WHERE a.school_id = ? AND a.academic_year = ? AND a.day_of_week IN ('MON-SAT', ?) AND a.session_number = ? AND a.teacher_emp_id = ?
+        `).get(schoolId, ay, dayCode, sessionNum, subEmpId);
+        if (regularBusy) {
+          throw Object.assign(new Error(`Conflict: ${subTeacher.name} has regular ${regularBusy.subject_name} in ${regularBusy.class_name} during Session ${sessionNum}.`), { statusCode: 409, conflictType: 'TEACHER_REGULAR_CLASS' });
+        }
+
+        const subBusy = db.prepare(`
+          SELECT sub.id, c.display_name AS class_name
+          FROM substitutions sub
+          JOIN classes c ON c.id = sub.class_id AND c.school_id = sub.school_id
+          WHERE sub.school_id = ? AND sub.academic_year = ? AND sub.sub_date = ? AND sub.session_number = ? AND sub.substitute_teacher_emp_id = ?
+        `).get(schoolId, ay, subDate, sessionNum, subEmpId);
+        if (subBusy) {
+          throw Object.assign(new Error(`Conflict: ${subTeacher.name} is already substituting for ${subBusy.class_name} in Session ${sessionNum} on ${subDate}.`), { statusCode: 409, conflictType: 'TEACHER_SUB_BUSY' });
+        }
+
+        const classSub = db.prepare(`
+          SELECT id FROM substitutions
+          WHERE school_id = ? AND academic_year = ? AND sub_date = ? AND session_number = ? AND class_id = ?
+        `).get(schoolId, ay, subDate, sessionNum, classId);
+        if (classSub) {
+          throw Object.assign(new Error(`Conflict: ${cls.display_name} already has a substitution assigned for Session ${sessionNum} on ${subDate}.`), { statusCode: 409, conflictType: 'CLASS_ALREADY_COVERED' });
+        }
+
+        const subId = 'sub_' + generateRandomHex(8);
+        db.prepare(`
+          INSERT INTO substitutions (
+            id, school_id, academic_year, sub_date, day_of_week, session_number, class_id, subject_id,
+            absent_teacher_emp_id, substitute_teacher_emp_id, reason, assigned_by_emp_id, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(subId, schoolId, ay, subDate, dayCode, sessionNum, classId, subjectId, absentEmpId, subEmpId, reason, session.user.empId, new Date().toISOString());
+
+        recordAuditLog(db, req, session.user, 'SUBSTITUTION_ASSIGNED', `${cls.display_name} · S${sessionNum} (${subDate})`, `${subTeacher.name} (${subEmpId}) covering for ${absentEmpId}`, schoolId);
+        return subId;
+      }, { immediate: true });
+    } catch (err) {
+      if (String(err.message || '').includes('UNIQUE constraint failed')) {
+        return sendJson(res, 409, { error: 'Substitution conflict detected. Please refresh.' });
+      }
+      const payload = { error: err.message || 'Substitution failed' };
+      if (err.conflictType) payload.conflictType = err.conflictType;
+      return sendJson(res, err.statusCode || 500, payload);
     }
 
-    // Guard 1: Check if substitute teacher is on Approved leave that day
-    const onLeave = db.prepare("SELECT id FROM teacher_leaves WHERE teacher_emp_id = ? AND leave_date = ? AND status = 'Approved'")
-      .get(subEmpId, subDate);
-    if (onLeave) {
-      return sendJson(res, 409, { error: `Conflict: ${subTeacher.name} (${subEmpId}) is on Approved Leave on ${subDate}.` });
-    }
-
-    // Guard 2: Check if substitute teacher already has a regular class in this session
-    const regularBusy = db.prepare(`
-      SELECT a.id, c.display_name AS class_name, s.name AS subject_name
-      FROM session_allocations a
-      JOIN classes c ON c.id = a.class_id
-      JOIN subjects s ON s.id = a.subject_id
-      WHERE a.academic_year = ? AND a.day_of_week IN ('MON-SAT', ?) AND a.session_number = ? AND a.teacher_emp_id = ?
-    `).get(ay, dayCode, sessionNum, subEmpId);
-    if (regularBusy) {
-      return sendJson(res, 409, {
-        conflictType: 'TEACHER_REGULAR_CLASS',
-        error: `Conflict: ${subTeacher.name} has regular ${regularBusy.subject_name} in ${regularBusy.class_name} during Session ${sessionNum}.`
-      });
-    }
-
-    // Guard 3: Check if substitute teacher already assigned to another substitution in same slot
-    const subBusy = db.prepare(`
-      SELECT sub.id, c.display_name AS class_name
-      FROM substitutions sub
-      JOIN classes c ON c.id = sub.class_id
-      WHERE sub.academic_year = ? AND sub.sub_date = ? AND sub.session_number = ? AND sub.substitute_teacher_emp_id = ?
-    `).get(ay, subDate, sessionNum, subEmpId);
-    if (subBusy) {
-      return sendJson(res, 409, {
-        conflictType: 'TEACHER_SUB_BUSY',
-        error: `Conflict: ${subTeacher.name} is already substituting for ${subBusy.class_name} in Session ${sessionNum} on ${subDate}.`
-      });
-    }
-
-    // Guard 4: Check if class already has a substitution in this slot
-    const classSub = db.prepare(`
-      SELECT id FROM substitutions
-      WHERE academic_year = ? AND sub_date = ? AND session_number = ? AND class_id = ?
-    `).get(ay, subDate, sessionNum, classId);
-    if (classSub) {
-      return sendJson(res, 409, {
-        conflictType: 'CLASS_ALREADY_COVERED',
-        error: `Conflict: ${cls.display_name} already has a substitution assigned for Session ${sessionNum} on ${subDate}.`
-      });
-    }
-
-    const id = 'sub_' + generateRandomHex(8);
-    db.prepare(`
-      INSERT INTO substitutions (
-        id, academic_year, sub_date, day_of_week, session_number, class_id, subject_id,
-        absent_teacher_emp_id, substitute_teacher_emp_id, reason, assigned_by_emp_id, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(id, ay, subDate, dayCode, sessionNum, classId, subjectId, absentEmpId, subEmpId, reason, session.user.empId, new Date().toISOString());
-
-    recordAuditLog(db, req, session.user, 'SUBSTITUTION_ASSIGNED', `${cls.display_name} · S${sessionNum} (${subDate})`, `${subTeacher.name} (${subEmpId}) covering for ${absentEmpId}`);
     return sendJson(res, 201, { id });
   }
 
@@ -328,22 +296,29 @@ async function handleTimetableRoutes(req, res, pathname, ctx) {
     if (!requireAuth(req, res, ctx)) return true;
     if (!requirePermission(res, session.user, 'timetable', 'edit')) return true;
 
-    const existing = db.prepare('SELECT * FROM substitutions WHERE id = ?').get(delSubMatch[1]);
+    const schoolId = session.schoolId;
+    const ay = session.academicYear || getActiveAcademicYear(db, schoolId);
+    const existing = db.prepare('SELECT * FROM substitutions WHERE id = ? AND school_id = ? AND academic_year = ?').get(delSubMatch[1], schoolId, ay);
     if (!existing) return sendJson(res, 404, { error: 'Substitution record not found' });
 
-    db.prepare('DELETE FROM substitutions WHERE id = ?').run(existing.id);
-    recordAuditLog(db, req, session.user, 'SUBSTITUTION_REMOVED', `${existing.class_id} · S${existing.session_number} (${existing.sub_date})`, `Removed ${existing.substitute_teacher_emp_id}`);
+    runInTransaction(db, () => {
+      db.prepare('DELETE FROM substitutions WHERE id = ? AND school_id = ?').run(existing.id, schoolId);
+      recordAuditLog(db, req, session.user, 'SUBSTITUTION_REMOVED', `${existing.class_id} · S${existing.session_number} (${existing.sub_date})`, `Removed ${existing.substitute_teacher_emp_id}`, schoolId);
+    });
     return sendJson(res, 200, { deleted: true });
   }
 
-  // GET /api/teacher/dashboard (Screen #17: Teacher Workspace Dashboard)
+  // GET /api/teacher/dashboard
   if (req.method === 'GET' && pathname === '/api/teacher/dashboard') {
     if (!requireAuth(req, res, ctx)) return true;
     if (!requireRole(res, session.user, ['teacher', 'admin'])) return true;
 
+    const schoolId = session.schoolId;
+    const { sessionTimes: SESSION_TIMES } = getSessionConfig(db, schoolId);
+    const tz = getSchoolTimezone(db, schoolId);
     const urlObj = new URL(req.url, 'http://localhost');
-    const ay = session.academicYear || '2026-27';
-    const todayStr = formatTodayDDMMYYYY();
+    const ay = session.academicYear || getActiveAcademicYear(db, schoolId);
+    const todayStr = formatTodayDDMMYYYY(tz);
     const dayCode = dayCodeForDateStr(todayStr);
 
     let targetEmpId = session.user.empId;
@@ -351,10 +326,11 @@ async function handleTimetableRoutes(req, res, pathname, ctx) {
       targetEmpId = sanitizeText(urlObj.searchParams.get('teacherEmpId'), 24).toUpperCase();
     }
 
-    const teacherRow = db.prepare("SELECT * FROM users WHERE emp_id = ? AND role = 'teacher'").get(targetEmpId);
-    const assignedIds = teacherRow
-      ? JSON.parse(teacherRow.assigned_classes_json || '[]')
-      : [];
+    const teacherRow = db.prepare("SELECT * FROM users WHERE school_id = ? AND emp_id = ? AND role = 'teacher'").get(schoolId, targetEmpId);
+    if (session.user.role === 'admin' && urlObj.searchParams.get('teacherEmpId') && !teacherRow) {
+      return sendJson(res, 404, { error: 'Teacher not found in this school.' });
+    }
+    const assignedIds = teacherRow ? safeJsonParse(teacherRow.assigned_classes_json, []) : [];
 
     const assignedClasses = assignedIds.length > 0
       ? db.prepare(`
@@ -363,90 +339,84 @@ async function handleTimetableRoutes(req, res, pathname, ctx) {
                  COALESCE(SUM(CASE WHEN a.status IN ('Present', 'Late', 'Half-Day') THEN 1 ELSE 0 END), 0) AS present_count,
                  COALESCE(SUM(CASE WHEN a.status IN ('Present', 'Absent', 'Late', 'Half-Day') THEN 1 ELSE 0 END), 0) AS marked_count
           FROM classes c
-          LEFT JOIN students s ON s.class_id = c.id AND s.academic_year = ?
-          LEFT JOIN attendance_records a ON a.student_id = s.id AND a.attendance_date = ? AND a.academic_year = ?
-          WHERE c.id IN (${assignedIds.map(() => '?').join(',')})
+          LEFT JOIN students s ON s.school_id = c.school_id AND s.class_id = c.id AND s.academic_year = ? AND s.status = 'Active'
+          LEFT JOIN attendance_records a ON a.school_id = s.school_id AND a.student_id = s.id AND a.attendance_date = ? AND a.academic_year = ?
+          WHERE c.school_id = ? AND c.id IN (${assignedIds.map(() => '?').join(',')})
           GROUP BY c.id
           ORDER BY c.sort_order ASC
-        `).all(ay, todayStr, ay, ...assignedIds)
+        `).all(ay, todayStr, ay, schoolId, ...assignedIds)
       : [];
 
-    const regularSchedule = db.prepare(`
+    const regularSchedule = dayCode === 'SUN' ? [] : db.prepare(`
       SELECT a.session_number, a.class_id, c.display_name AS class_name, c.room AS class_room,
              s.name AS subject_name, a.day_of_week
       FROM session_allocations a
-      JOIN classes c ON c.id = a.class_id
-      JOIN subjects s ON s.id = a.subject_id
-      WHERE a.academic_year = ? AND a.teacher_emp_id = ? AND a.day_of_week IN ('MON-SAT', ?)
+      JOIN classes c ON c.id = a.class_id AND c.school_id = a.school_id
+      JOIN subjects s ON s.id = a.subject_id AND s.school_id = a.school_id
+      WHERE a.school_id = ? AND a.academic_year = ? AND a.teacher_emp_id = ? AND a.day_of_week IN ('MON-SAT', ?)
       ORDER BY a.session_number ASC
-    `).all(ay, targetEmpId, dayCode);
+    `).all(schoolId, ay, targetEmpId, dayCode);
 
     const subDuties = db.prepare(`
       SELECT sub.session_number, sub.class_id, c.display_name AS class_name, c.room AS class_room,
              s.name AS subject_name, sub.absent_teacher_emp_id, u.name AS absent_teacher_name
       FROM substitutions sub
-      JOIN classes c ON c.id = sub.class_id
-      JOIN subjects s ON s.id = sub.subject_id
-      JOIN users u ON u.emp_id = sub.absent_teacher_emp_id
-      WHERE sub.academic_year = ? AND sub.sub_date = ? AND sub.substitute_teacher_emp_id = ?
+      JOIN classes c ON c.id = sub.class_id AND c.school_id = sub.school_id
+      JOIN subjects s ON s.id = sub.subject_id AND s.school_id = sub.school_id
+      JOIN users u ON u.emp_id = sub.absent_teacher_emp_id AND u.school_id = sub.school_id
+      WHERE sub.school_id = ? AND sub.academic_year = ? AND sub.sub_date = ? AND sub.substitute_teacher_emp_id = ?
       ORDER BY sub.session_number ASC
-    `).all(ay, todayStr, targetEmpId);
+    `).all(schoolId, ay, todayStr, targetEmpId);
 
-    const homeworkCount = db.prepare('SELECT COUNT(*) AS cnt FROM homework_items WHERE academic_year = ? AND created_by_emp_id = ?')
-      .get(ay, targetEmpId).cnt;
+    const homeworkCount = db.prepare('SELECT COUNT(*) AS cnt FROM homework_items WHERE school_id = ? AND academic_year = ? AND created_by_emp_id = ?')
+      .get(schoolId, ay, targetEmpId).cnt;
     const recentHomework = db.prepare(`
       SELECT h.id, h.title, h.assignment_type, h.due_date, c.display_name AS class_name, s.name AS subject_name
       FROM homework_items h
-      JOIN classes c ON c.id = h.class_id
-      JOIN subjects s ON s.id = h.subject_id
-      WHERE h.academic_year = ? AND h.created_by_emp_id = ?
+      JOIN classes c ON c.id = h.class_id AND c.school_id = h.school_id
+      JOIN subjects s ON s.id = h.subject_id AND s.school_id = h.school_id
+      WHERE h.school_id = ? AND h.academic_year = ? AND h.created_by_emp_id = ?
       ORDER BY h.rowid DESC LIMIT 5
-    `).all(ay, targetEmpId);
+    `).all(schoolId, ay, targetEmpId);
 
     const notices = db.prepare(`
       SELECT id, title, category, priority, created_at
       FROM notices
-      WHERE is_archived = 0 AND audience IN ('all', 'teachers')
+      WHERE school_id = ? AND academic_year = ? AND is_archived = 0 AND audience IN ('all', 'teachers')
       ORDER BY is_pinned DESC, rowid DESC
       LIMIT 5
-    `).all();
+    `).all(schoolId, ay);
 
     const leaves = db.prepare(`
       SELECT id, leave_date, leave_type, reason, status, created_at
       FROM teacher_leaves
-      WHERE teacher_emp_id = ?
+      WHERE school_id = ? AND teacher_emp_id = ?
       ORDER BY rowid DESC
       LIMIT 5
-    `).all(targetEmpId);
+    `).all(schoolId, targetEmpId);
 
     return sendJson(res, 200, {
-      academicYear: ay,
-      today: todayStr,
-      dayCode,
+      academicYear: ay, today: todayStr, dayCode,
       teacher: {
         empId: teacherRow?.emp_id || session.user.empId,
         name: teacherRow?.name || session.user.name,
         designation: teacherRow?.designation || session.user.designation,
         specialtySubject: teacherRow?.specialty_subject || session.user.specialtySubject || ''
       },
-      sessionTimes: SESSION_TIMES,
-      assignedClasses,
-      regularSchedule,
-      subDuties,
-      homeworkCount,
-      recentHomework,
-      notices,
-      leaves
+      sessionTimes: SESSION_TIMES, assignedClasses, regularSchedule, subDuties,
+      homeworkCount, recentHomework, notices, leaves
     });
   }
 
-  // GET /api/teacher/timetable (Screen #18: Teacher My Timetable & Leave Requests)
+  // GET /api/teacher/timetable
   if (req.method === 'GET' && pathname === '/api/teacher/timetable') {
     if (!requireAuth(req, res, ctx)) return true;
     if (!requireRole(res, session.user, ['teacher', 'admin'])) return true;
 
+    const schoolId = session.schoolId;
+    const { sessionTimes: SESSION_TIMES } = getSessionConfig(db, schoolId);
     const urlObj = new URL(req.url, 'http://localhost');
-    const ay = session.academicYear || '2026-27';
+    const ay = session.academicYear || getActiveAcademicYear(db, schoolId);
     let targetEmpId = session.user.empId;
     if (session.user.role === 'admin' && urlObj.searchParams.get('teacherEmpId')) {
       targetEmpId = sanitizeText(urlObj.searchParams.get('teacherEmpId'), 24).toUpperCase();
@@ -455,132 +425,133 @@ async function handleTimetableRoutes(req, res, pathname, ctx) {
     const allocations = db.prepare(`
       SELECT a.*, c.display_name AS class_name, c.room AS class_room, s.name AS subject_name, s.code AS subject_code
       FROM session_allocations a
-      JOIN classes c ON c.id = a.class_id
-      JOIN subjects s ON s.id = a.subject_id
-      WHERE a.academic_year = ? AND a.teacher_emp_id = ?
+      JOIN classes c ON c.id = a.class_id AND c.school_id = a.school_id
+      JOIN subjects s ON s.id = a.subject_id AND s.school_id = a.school_id
+      WHERE a.school_id = ? AND a.academic_year = ? AND a.teacher_emp_id = ?
       ORDER BY a.session_number ASC
-    `).all(ay, targetEmpId);
+    `).all(schoolId, ay, targetEmpId);
 
     const substitutionDuties = db.prepare(`
       SELECT sub.*, c.display_name AS class_name, c.room AS class_room, s.name AS subject_name,
              u.name AS absent_teacher_name
       FROM substitutions sub
-      JOIN classes c ON c.id = sub.class_id
-      JOIN subjects s ON s.id = sub.subject_id
-      JOIN users u ON u.emp_id = sub.absent_teacher_emp_id
-      WHERE sub.academic_year = ? AND sub.substitute_teacher_emp_id = ?
-      ORDER BY sub.sub_date DESC, sub.session_number ASC
-    `).all(ay, targetEmpId);
+      JOIN classes c ON c.id = sub.class_id AND c.school_id = sub.school_id
+      JOIN subjects s ON s.id = sub.subject_id AND s.school_id = sub.school_id
+      JOIN users u ON u.emp_id = sub.absent_teacher_emp_id AND u.school_id = sub.school_id
+      WHERE sub.school_id = ? AND sub.academic_year = ? AND sub.substitute_teacher_emp_id = ?
+    `).all(schoolId, ay, targetEmpId).sort((a, b) => {
+      const da = ddmmyyyyToSortKey(a.sub_date);
+      const dbk = ddmmyyyyToSortKey(b.sub_date);
+      if (da !== dbk) return dbk.localeCompare(da);
+      return a.session_number - b.session_number;
+    });
 
     const leaves = db.prepare(`
       SELECT * FROM teacher_leaves
-      WHERE teacher_emp_id = ?
+      WHERE school_id = ? AND teacher_emp_id = ?
       ORDER BY rowid DESC
-    `).all(targetEmpId);
+    `).all(schoolId, targetEmpId);
 
     return sendJson(res, 200, {
-      academicYear: ay,
-      teacherEmpId: targetEmpId,
-      sessionTimes: SESSION_TIMES,
-      days: VALID_DAYS,
-      allocations,
-      substitutionDuties,
-      leaves
+      academicYear: ay, teacherEmpId: targetEmpId, sessionTimes: SESSION_TIMES,
+      days: VALID_DAYS, allocations, substitutionDuties, leaves
     });
   }
 
-  // POST /api/teacher/leaves (Submit Leave Request -> creates teacher_leaves + linked approval_queue item)
+  // POST /api/teacher/leaves
   if (req.method === 'POST' && pathname === '/api/teacher/leaves') {
     if (!requireAuth(req, res, ctx)) return true;
     if (!requireRole(res, session.user, ['teacher'])) return true;
 
+    const schoolId = session.schoolId;
+    const tz = getSchoolTimezone(db, schoolId);
+    const ay = session.academicYear || getActiveAcademicYear(db, schoolId);
     const body = await readJsonBody(req);
     const leaveDate = sanitizeText(body.leaveDate, 20);
     const leaveType = VALID_LEAVE_TYPES.includes(body.leaveType) ? body.leaveType : '';
     const reason = sanitizeText(body.reason, 240);
 
     if (!parseDDMMYYYY(leaveDate)) {
-      return sendJson(res, 400, { error: 'Leave date must be in DD/MM/YYYY format.' });
+      return sendJson(res, 400, { error: 'Leave date must be a valid DD/MM/YYYY date.' });
+    }
+    if (compareDateWithToday(leaveDate, tz) === -1) {
+      return sendJson(res, 400, { error: 'Cannot apply leave for a past date.' });
     }
     if (!leaveType || !reason) {
       return sendJson(res, 400, { error: 'Leave type and reason are required.' });
     }
 
-    const dup = db.prepare(`
-      SELECT id FROM teacher_leaves
-      WHERE teacher_emp_id = ? AND leave_date = ? AND status IN ('Pending', 'Approved')
-    `).get(session.user.empId, leaveDate);
-    if (dup) {
-      return sendJson(res, 409, { error: `You already have a ${leaveDate} leave request on file.` });
-    }
-
     const leaveId = 'lv_' + generateRandomHex(8);
     const approvalId = 'apr_' + generateRandomHex(8);
-    const todayStr = formatTodayDDMMYYYY();
+    const todayStr = formatTodayDDMMYYYY(tz);
 
-    db.exec('BEGIN');
     try {
-      db.prepare(`
-        INSERT INTO teacher_leaves (
-          id, teacher_emp_id, teacher_name, leave_date, leave_type, reason,
-          status, approval_id, decided_by, decided_at, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, 'Pending', ?, '', '', ?)
-      `).run(leaveId, session.user.empId, session.user.name, leaveDate, leaveType, reason, approvalId, todayStr);
+      runInTransaction(db, () => {
+        const dup = db.prepare(`
+          SELECT id FROM teacher_leaves
+          WHERE school_id = ? AND teacher_emp_id = ? AND leave_date = ? AND status IN ('Pending', 'Approved')
+        `).get(schoolId, session.user.empId, leaveDate);
+        if (dup) {
+          throw Object.assign(new Error(`You already have a ${leaveDate} leave request on file.`), { statusCode: 409 });
+        }
 
-      db.prepare(`
-        INSERT INTO approval_queue (
-          id, type, badge_label, title, subtitle, requester_emp_id, requester_name,
-          target_ref, amount, status, created_at
-        ) VALUES (?, 'leave', 'Teacher Leave', ?, ?, ?, ?, ?, 0, 'Pending', ?)
-      `).run(
-        approvalId,
-        `${session.user.name} (${session.user.specialtySubject || session.user.designation})`,
-        `${leaveDate} · ${leaveType} — ${reason}`,
-        session.user.empId,
-        session.user.name,
-        leaveId,
-        todayStr
-      );
+        db.prepare(`
+          INSERT INTO teacher_leaves (
+            id, school_id, teacher_emp_id, teacher_name, leave_date, leave_type, reason,
+            status, approval_id, decided_by, decided_at, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, 'Pending', ?, '', '', ?)
+        `).run(leaveId, schoolId, session.user.empId, session.user.name, leaveDate, leaveType, reason, approvalId, todayStr);
 
-      db.exec('COMMIT');
+        db.prepare(`
+          INSERT INTO approval_queue (
+            id, school_id, academic_year, type, badge_label, title, subtitle, requester_emp_id, requester_name,
+            target_ref, amount, status, created_at
+          ) VALUES (?, ?, ?, 'leave', 'Teacher Leave', ?, ?, ?, ?, ?, 0, 'Pending', ?)
+        `).run(
+          approvalId, schoolId, ay,
+          `${session.user.name} (${session.user.specialtySubject || session.user.designation})`,
+          `${leaveDate} · ${leaveType} — ${reason}`,
+          session.user.empId, session.user.name, leaveId, todayStr
+        );
+
+        recordAuditLog(db, req, session.user, 'LEAVE_REQUESTED', leaveDate, `${leaveType}: ${reason}`, schoolId);
+      }, { immediate: true });
     } catch (err) {
-      db.exec('ROLLBACK');
-      throw err;
+      return sendJson(res, err.statusCode || 500, { error: err.message || 'Leave request failed' });
     }
 
-    recordAuditLog(db, req, session.user, 'LEAVE_REQUESTED', leaveDate, `${leaveType}: ${reason}`);
     return sendJson(res, 201, { id: leaveId, approvalId, status: 'Pending' });
   }
 
-  // DELETE /api/teacher/leaves/:id (Cancel own Pending leave)
+  // DELETE /api/teacher/leaves/:id
   const delLeaveMatch = pathname.match(/^\/api\/teacher\/leaves\/([a-zA-Z0-9_-]+)$/);
   if (req.method === 'DELETE' && delLeaveMatch) {
     if (!requireAuth(req, res, ctx)) return true;
     if (!requireRole(res, session.user, ['teacher'])) return true;
 
-    const row = db.prepare('SELECT * FROM teacher_leaves WHERE id = ?').get(delLeaveMatch[1]);
-    if (!row) return sendJson(res, 404, { error: 'Leave request not found' });
-    if (row.teacher_emp_id !== session.user.empId) {
-      return sendJson(res, 403, { error: 'Forbidden: you can only cancel your own leave requests.' });
-    }
-    if (row.status !== 'Pending') {
-      return sendJson(res, 409, { error: `Cannot cancel leave that is already ${row.status}.` });
-    }
-
-    db.exec('BEGIN');
+    const schoolId = session.schoolId;
     try {
-      db.prepare("UPDATE teacher_leaves SET status = 'Cancelled' WHERE id = ?").run(row.id);
-      if (row.approval_id) {
-        db.prepare("UPDATE approval_queue SET status = 'Rejected', decided_by = ?, decided_at = ? WHERE id = ? AND status = 'Pending'")
-          .run(session.user.empId, new Date().toISOString(), row.approval_id);
-      }
-      db.exec('COMMIT');
+      runInTransaction(db, () => {
+        const row = db.prepare('SELECT * FROM teacher_leaves WHERE id = ? AND school_id = ?').get(delLeaveMatch[1], schoolId);
+        if (!row) throw Object.assign(new Error('Leave request not found'), { statusCode: 404 });
+        if (row.teacher_emp_id !== session.user.empId) {
+          throw Object.assign(new Error('Forbidden: you can only cancel your own leave requests.'), { statusCode: 403 });
+        }
+        if (row.status !== 'Pending') {
+          throw Object.assign(new Error(`Cannot cancel leave that is already ${row.status}.`), { statusCode: 409 });
+        }
+
+        db.prepare("UPDATE teacher_leaves SET status = 'Cancelled' WHERE id = ? AND school_id = ?").run(row.id, schoolId);
+        if (row.approval_id) {
+          db.prepare("UPDATE approval_queue SET status = 'Cancelled', decided_by = ?, decided_at = ? WHERE id = ? AND school_id = ? AND status = 'Pending'")
+            .run(session.user.empId, new Date().toISOString(), row.approval_id, schoolId);
+        }
+        recordAuditLog(db, req, session.user, 'LEAVE_CANCELLED', row.leave_date, `Cancelled ${row.leave_type}`, schoolId);
+      }, { immediate: true });
     } catch (err) {
-      db.exec('ROLLBACK');
-      throw err;
+      return sendJson(res, err.statusCode || 500, { error: err.message || 'Leave cancellation failed' });
     }
 
-    recordAuditLog(db, req, session.user, 'LEAVE_CANCELLED', row.leave_date, `Cancelled ${row.leave_type}`);
     return sendJson(res, 200, { cancelled: true });
   }
 

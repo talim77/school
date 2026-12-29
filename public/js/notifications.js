@@ -152,7 +152,12 @@
       tr.appendChild(S.el('td', 'py-3 px-3 text-on-surface-variant dark:text-slate-400 whitespace-nowrap', dtText));
 
       var stTd = S.el('td', 'py-3 px-3');
-      stTd.appendChild(S.el('span', 'px-2 py-0.5 rounded-full font-semibold bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200', 'Queued'));
+      if (q.lastError) {
+        stTd.appendChild(S.el('span', 'px-2 py-0.5 rounded-full font-semibold bg-rose-100 text-rose-900 dark:bg-rose-900/40 dark:text-rose-200', 'Sync Failed'));
+        stTd.appendChild(S.el('div', 'text-[10px] text-rose-700 dark:text-rose-300 mt-0.5 max-w-[180px] truncate', q.lastError));
+      } else {
+        stTd.appendChild(S.el('span', 'px-2 py-0.5 rounded-full font-semibold bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200', 'Queued'));
+      }
       tr.appendChild(stTd);
 
       var actTd = S.el('td', 'py-3 px-4 text-right whitespace-nowrap space-x-1');
@@ -221,11 +226,15 @@
     });
 
     document.getElementById('clearCacheBtn').addEventListener('click', async function () {
-      await ODB.clearCacheByPrefix('students_');
-      await ODB.clearCacheByPrefix('att_');
-      await ODB.clearCacheByPrefix('marks_');
-      await ODB.clearCacheByPrefix('notices_');
-      App.showToast('Cleared non-auth offline data cache.');
+      if (ODB.clearAllCache) {
+        await ODB.clearAllCache();
+      } else {
+        await ODB.clearCacheByPrefix('students_');
+        await ODB.clearCacheByPrefix('att_');
+        await ODB.clearCacheByPrefix('marks_');
+        await ODB.clearCacheByPrefix('notices_');
+      }
+      App.showToast('Cleared all offline cached data.');
       await renderQueueInspector();
     });
 

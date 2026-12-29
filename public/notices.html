@@ -24,7 +24,7 @@
       <div class="flex items-center gap-3 px-2 pt-1">
         <img src="icons/vidyaos-crest.svg" alt="School Crest" class="w-10 h-10 rounded-lg bg-white p-0.5 shrink-0">
         <div class="min-w-0">
-          <h2 id="sidebarSchoolName" class="text-sm font-bold font-headline text-white leading-tight truncate">St. Xavier Public School</h2>
+          <h2 id="sidebarSchoolName" class="text-sm font-bold font-headline text-white leading-tight truncate">VidyaOS School ERP</h2>
           <span id="sidebarRoleBadge" class="inline-flex items-center mt-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-white/15 text-indigo-100">Notices</span>
         </div>
       </div>
@@ -99,8 +99,8 @@
 
       <!-- Split 45/55 Workspace -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <!-- Compose Panel (Hidden if user lacks notices.publish permission) -->
-        <section id="composeSection" class="lg:col-span-5 bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-outline-variant/30 dark:border-slate-800 p-5 space-y-4">
+        <!-- Compose Panel (Hidden by default so Teachers never see a flash before JS checks permission) -->
+        <section id="composeSection" class="hidden lg:col-span-5 bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-outline-variant/30 dark:border-slate-800 p-5 space-y-4">
           <div class="flex items-center justify-between pb-3 border-b border-outline-variant/25 dark:border-slate-800">
             <h2 class="text-base font-bold font-headline text-on-surface dark:text-white">Compose &amp; Publish Circular</h2>
             <span class="text-[11px] font-medium text-on-surface-variant dark:text-slate-400">CSRF &amp; Audit Protected</span>
@@ -170,7 +170,7 @@
         </section>
 
         <!-- Feed Panel -->
-        <section id="feedSection" class="lg:col-span-7 space-y-4">
+        <section id="feedSection" class="lg:col-span-12 space-y-4">
           <div class="flex items-center justify-between">
             <h2 class="text-base font-bold font-headline text-on-surface dark:text-white">Published Circulars Feed</h2>
             <span id="feedCount" class="text-xs font-medium text-on-surface-variant dark:text-slate-400">Loading...</span>

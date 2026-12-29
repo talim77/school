@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html class="light" lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>VidyaOS — Classes, Subjects, Rooms &amp; Sessions Setup</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="icons/vidyaos-crest.svg">
+  <script src="js/theme-init.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body class="bg-surface dark:bg-inverse-surface text-on-surface dark:text-slate-100 font-body antialiased min-h-screen">
+
+  <div id="sidebarBackdrop" class="fixed inset-0 bg-black/50 z-30 hidden lg:hidden"></div>
+
+  <aside id="appSidebar" class="fixed left-0 top-0 w-60 h-screen flex flex-col justify-between py-4 px-3 z-40 bg-on-primary-fixed dark:bg-slate-950 border-r border-outline-variant/30 dark:border-slate-800 shadow-md -translate-x-full lg:translate-x-0 transition-transform duration-200 no-print">
+    <div class="flex flex-col gap-5 overflow-y-auto pr-1">
+      <div class="flex items-center gap-3 px-2 pt-1">
+        <img src="icons/vidyaos-crest.svg" alt="School Crest" class="w-10 h-10 rounded-lg bg-white p-0.5 shrink-0">
+        <div class="min-w-0">
+          <h2 id="sidebarSchoolName" class="text-sm font-bold font-headline text-white leading-tight truncate">VidyaOS School ERP</h2>
+          <span id="sidebarRoleBadge" class="inline-flex items-center mt-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-white/15 text-indigo-100">Principal (Admin)</span>
+        </div>
+      </div>
+      <nav id="sidebarNav" aria-label="Primary Sidebar Navigation" class="flex flex-col gap-1"></nav>
+    </div>
+    <div class="px-2 pt-3 border-t border-white/10 flex items-center justify-between text-xs text-indigo-200">
+      <span id="sidebarFooterInfo" class="truncate">VidyaOS ERP</span>
+      <span class="font-medium text-indigo-100 shrink-0">CBSE</span>
+    </div>
+  </aside>
+
+  <div class="lg:pl-60 min-h-screen flex flex-col">
+    <header class="sticky top-0 z-20 flex items-center justify-between gap-3 px-4 sm:px-6 h-16 w-full bg-white dark:bg-slate-900 border-b border-outline-variant/30 dark:border-slate-800 shadow-sm no-print">
+      <div class="flex items-center gap-3 flex-1 min-w-0">
+        <button id="mobileMenuBtn" type="button" aria-label="Open navigation menu" aria-expanded="false" aria-controls="appSidebar" class="lg:hidden p-2 rounded-lg text-on-surface-variant dark:text-slate-300 hover:bg-surface-container-low dark:hover:bg-slate-800">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 6h18v2H3V6zm0 5h18v2H3v-2zm0 5h18v2H3v-2z"/></svg>
+        </button>
+        <span class="text-xl font-bold font-headline tracking-tight text-primary dark:text-primary-fixed shrink-0">VidyaOS</span>
+        <search class="relative flex-1 max-w-md hidden sm:block">
+          <input id="setupSearchInput" type="search" autocomplete="off" placeholder="Search classes, subjects, rooms, or teachers..." aria-label="Search academic setup" class="w-full pl-3.5 pr-4 py-1.5 text-sm rounded-lg bg-surface-container-low dark:bg-slate-950 text-on-surface dark:text-white border border-outline-variant/40 dark:border-slate-700">
+        </search>
+      </div>
+
+      <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+        <select id="topAcademicYearSelect" aria-label="Academic Year" class="bg-surface-container-low dark:bg-slate-950 text-on-surface dark:text-white text-xs font-semibold pl-3 pr-7 py-1.5 rounded-lg border border-outline-variant/40 dark:border-slate-700"></select>
+        <button id="syncStatusPill" type="button" class="hidden md:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium">
+          <span id="syncStatusDot" class="w-2 h-2 rounded-full"></span>
+          <span id="syncStatusText">Online · Synced</span>
+        </button>
+        <button type="button" data-theme-toggle aria-label="Toggle Day/Night Mode" aria-pressed="false" class="p-2 rounded-lg text-on-surface-variant dark:text-slate-300 hover:bg-surface-container-low dark:hover:bg-slate-800"></button>
+        <div class="hidden sm:flex items-center gap-2 pl-2 border-l border-outline-variant/40 dark:border-slate-700">
+          <div id="topUserInitials" class="w-8 h-8 rounded-full bg-primary text-white text-xs font-bold flex items-center justify-center">PR</div>
+          <div class="leading-tight">
+            <div id="topUserName" class="text-xs font-semibold text-on-surface dark:text-white">Principal</div>
+            <div id="topUserSub" class="text-[11px] text-on-surface-variant dark:text-slate-400">Admin</div>
+          </div>
+        </div>
+        <button id="logoutBtn" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-error dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-error/20">Sign Out</button>
+      </div>
+    </header>
+
+    <main class="flex-1 p-4 sm:p-6 space-y-5 max-w-[1480px] w-full mx-auto">
+      <!-- Header -->
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h1 class="text-2xl font-bold font-headline text-on-surface dark:text-white tracking-tight">Classes, Subjects, Rooms &amp; Sessions</h1>
+          <p class="text-sm text-on-surface-variant dark:text-slate-400">Create, edit, and assign classes, class teachers, room numbers, subject mappings, and session durations.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <span id="setupReadOnlyBadge" class="hidden px-3 py-1.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">View-Only Access</span>
+          <a href="academic.html" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 border border-outline-variant/50 dark:border-slate-700 text-primary dark:text-primary-fixed hover:bg-surface-container-low dark:hover:bg-slate-800 whitespace-nowrap">Academic Matrix &rarr;</a>
+        </div>
+      </div>
+
+      <!-- Summary KPIs -->
+      <section aria-label="Setup Summary" class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div class="bg-white dark:bg-slate-900 rounded-xl p-4 shadow-sm border border-outline-variant/30 dark:border-slate-800">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant dark:text-slate-400">Classes</div>
+          <div id="kpiClassesTotal" class="text-2xl font-bold font-headline text-on-surface dark:text-white mt-1 tabular-nums">0</div>
+          <div id="kpiClassesMeta" class="text-xs text-on-surface-variant dark:text-slate-400 mt-0.5">0 teachers · 0 rooms</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-xl p-4 shadow-sm border border-outline-variant/30 dark:border-slate-800">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant dark:text-slate-400">Subjects</div>
+          <div id="kpiSubjectsTotal" class="text-2xl font-bold font-headline text-on-surface dark:text-white mt-1 tabular-nums">0</div>
+          <div id="kpiSubjectsMeta" class="text-xs text-on-surface-variant dark:text-slate-400 mt-0.5">Curriculum catalog</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-xl p-4 shadow-sm border border-outline-variant/30 dark:border-slate-800">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant dark:text-slate-400">Rooms</div>
+          <div id="kpiRoomsTotal" class="text-2xl font-bold font-headline text-on-surface dark:text-white mt-1 tabular-nums">0</div>
+          <div id="kpiRoomsMeta" class="text-xs text-on-surface-variant dark:text-slate-400 mt-0.5">0 assigned · 0 vacant</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-xl p-4 shadow-sm border border-outline-variant/30 dark:border-slate-800">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant dark:text-slate-400">Daily Sessions</div>
+          <div id="kpiSessionsTotal" class="text-2xl font-bold font-headline text-on-surface dark:text-white mt-1 tabular-nums">0</div>
+          <div id="kpiSessionsMeta" class="text-xs text-on-surface-variant dark:text-slate-400 mt-0.5">0 min teaching</div>
+        </div>
+      </section>
+
+      <!-- Tabs Bar -->
+      <div class="bg-white dark:bg-slate-900 rounded-xl p-2 shadow-sm border border-outline-variant/30 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+        <div role="tablist" aria-label="Setup Sections" class="flex flex-wrap gap-1.5">
+          <button type="button" role="tab" id="tabBtnClasses" data-tab="classes" aria-selected="true" class="px-4 py-2 rounded-lg text-xs font-semibold transition-colors bg-primary text-white">Classes &amp; Assignments</button>
+          <button type="button" role="tab" id="tabBtnSubjects" data-tab="subjects" aria-selected="false" class="px-4 py-2 rounded-lg text-xs font-semibold transition-colors text-on-surface-variant dark:text-slate-300 hover:bg-surface-container-low dark:hover:bg-slate-800">Subjects &amp; Mapping</button>
+          <button type="button" role="tab" id="tabBtnRooms" data-tab="rooms" aria-selected="false" class="px-4 py-2 rounded-lg text-xs font-semibold transition-colors text-on-surface-variant dark:text-slate-300 hover:bg-surface-container-low dark:hover:bg-slate-800">Rooms &amp; Allocation</button>
+          <button type="button" role="tab" id="tabBtnSessions" data-tab="sessions" aria-selected="false" class="px-4 py-2 rounded-lg text-xs font-semibold transition-colors text-on-surface-variant dark:text-slate-300 hover:bg-surface-container-low dark:hover:bg-slate-800">Sessions &amp; Timings</button>
+        </div>
+        <div class="sm:hidden w-full">
+          <input id="setupMobileSearchInput" type="search" autocomplete="off" placeholder="Filter items..." class="w-full px-3 py-1.5 text-xs rounded-lg bg-surface-container-low dark:bg-slate-950 border border-outline-variant/40 dark:border-slate-700 text-on-surface dark:text-white">
+        </div>
+      </div>
+
+      <!-- TAB 1: CLASSES -->
+      <section id="panelClasses" role="tabpanel" aria-labelledby="tabBtnClasses" class="space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="classFilterSelect" aria-label="Filter classes" class="text-xs font-semibold bg-white dark:bg-slate-900 border border-outline-variant/50 dark:border-slate-700 rounded-lg px-3 py-1.5 text-on-surface dark:text-white">
+              <option value="all">All Classes</option>
+              <option value="no-teacher">Missing Class Teacher</option>
+              <option value="no-room">Missing Room</option>
+              <option value="no-subjects">No Subjects Assigned</option>
+            </select>
+          </div>
+          <button id="addClassBtn" type="button" data-edit-only class="px-4 py-2 rounded-lg bg-primary hover:bg-primary-dim text-white text-xs font-semibold shadow-sm">+ Add Class</button>
+        </div>
+
+        <div class="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-outline-variant/30 dark:border-slate-800 table-scroll-region">
+          <table class="w-full text-left border-collapse text-xs min-w-[820px]">
+            <thead class="bg-surface-container-low dark:bg-slate-950 text-on-surface-variant dark:text-slate-400 uppercase tracking-wider text-[11px]">
+              <tr>
+                <th class="py-3 px-4 font-bold">Class / Section</th>
+                <th class="py-3 px-4 font-bold">Room Assigned</th>
+                <th class="py-3 px-4 font-bold">Class Teacher</th>
+                <th class="py-3 px-4 font-bold">Subjects Mapped</th>
+                <th class="py-3 px-4 font-bold text-center">Students</th>
+                <th class="py-3 px-4 font-bold text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="classesTableBody" class="divide-y divide-outline-variant/25 dark:divide-slate-800"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 2: SUBJECTS -->
+      <section id="panelSubjects" role="tabpanel" aria-labelledby="tabBtnSubjects" class="hidden space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <select id="subjectCategoryFilter" aria-label="Filter subjects by category" class="text-xs font-semibold bg-white dark:bg-slate-900 border border-outline-variant/50 dark:border-slate-700 rounded-lg px-3 py-1.5 text-on-surface dark:text-white">
+            <option value="all">All Categories</option>
+          </select>
+          <button id="addSubjectBtn" type="button" data-edit-only class="px-4 py-2 rounded-lg bg-primary hover:bg-primary-dim text-white text-xs font-semibold shadow-sm">+ Add Subject</button>
+        </div>
+
+        <div id="subjectsGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+      </section>
+
+      <!-- TAB 3: ROOMS -->
+      <section id="panelRooms" role="tabpanel" aria-labelledby="tabBtnRooms" class="hidden space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="roomStatusFilter" aria-label="Filter rooms" class="text-xs font-semibold bg-white dark:bg-slate-900 border border-outline-variant/50 dark:border-slate-700 rounded-lg px-3 py-1.5 text-on-surface dark:text-white">
+              <option value="all">All Rooms</option>
+              <option value="assigned">Assigned to a Class</option>
+              <option value="vacant">Vacant / Available</option>
+              <option value="maintenance">Maintenance</option>
+            </select>
+            <select id="roomTypeFilter" aria-label="Filter room type" class="text-xs font-semibold bg-white dark:bg-slate-900 border border-outline-variant/50 dark:border-slate-700 rounded-lg px-3 py-1.5 text-on-surface dark:text-white">
+              <option value="all">All Room Types</option>
+            </select>
+          </div>
+          <button id="addRoomBtn" type="button" data-edit-only class="px-4 py-2 rounded-lg bg-primary hover:bg-primary-dim text-white text-xs font-semibold shadow-sm">+ Add Room</button>
+        </div>
+
+        <div class="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-outline-variant/30 dark:border-slate-800 table-scroll-region">
+          <table class="w-full text-left border-collapse text-xs min-w-[780px]">
+            <thead class="bg-surface-container-low dark:bg-slate-950 text-on-surface-variant dark:text-slate-400 uppercase tracking-wider text-[11px]">
+              <tr>
+                <th class="py-3 px-4 font-bold">Room No.</th>
+                <th class="py-3 px-4 font-bold">Wing / Floor</th>
+                <th class="py-3 px-4 font-bold">Type &amp; Capacity</th>
+                <th class="py-3 px-4 font-bold">Assigned Class</th>
+                <th class="py-3 px-4 font-bold">Status</th>
+                <th class="py-3 px-4 font-bold text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="roomsTableBody" class="divide-y divide-outline-variant/25 dark:divide-slate-800"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 4: SESSIONS & TIMINGS -->
+      <section id="panelSessions" role="tabpanel" aria-labelledby="tabBtnSessions" class="hidden space-y-4">
+        <!-- Quick Bell Auto-Generator -->
+        <div data-edit-only class="bg-white dark:bg-slate-900 rounded-xl p-5 shadow-sm border border-outline-variant/30 dark:border-slate-800 space-y-4">
+          <div>
+            <h2 class="text-base font-bold font-headline text-on-surface dark:text-white">Quick Bell Schedule Generator</h2>
+            <p class="text-xs text-on-surface-variant dark:text-slate-400">Set school start time, minutes per session, total sessions (max 8), and optional breaks to auto-build the day.</p>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3 items-end">
+            <div>
+              <label for="autoStartTime" class="block text-[11px] font-semibold uppercase text-on-surface-variant dark:text-slate-400 mb-1">Start Time</label>
+              <input id="autoStartTime" type="time" value="09:00" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-surface-container-low dark:bg-slate-950 px-2.5 py-1.5 text-xs text-on-surface dark:text-white">
+            </div>
+            <div>
+              <label for="autoPeriodMinutes" class="block text-[11px] font-semibold uppercase text-on-surface-variant dark:text-slate-400 mb-1">Mins / Session</label>
+              <input id="autoPeriodMinutes" type="number" min="15" max="120" value="45" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-surface-container-low dark:bg-slate-950 px-2.5 py-1.5 text-xs tabular-nums text-on-surface dark:text-white">
+            </div>
+            <div>
+              <label for="autoPeriodCount" class="block text-[11px] font-semibold uppercase text-on-surface-variant dark:text-slate-400 mb-1">Sessions (1–8)</label>
+              <input id="autoPeriodCount" type="number" min="1" max="8" value="7" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-surface-container-low dark:bg-slate-950 px-2.5 py-1.5 text-xs tabular-nums text-on-surface dark:text-white">
+            </div>
+            <div>
+              <label for="autoBreak1After" class="block text-[11px] font-semibold uppercase text-on-surface-variant dark:text-slate-400 mb-1">Short Break After</label>
+              <input id="autoBreak1After" type="number" min="0" max="7" value="3" placeholder="0=none" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-surface-container-low dark:bg-slate-950 px-2.5 py-1.5 text-xs tabular-nums text-on-surface dark:text-white">
+            </div>
+            <div>
+              <label for="autoBreak1Mins" class="block text-[11px] font-semibold uppercase text-on-surface-variant dark:text-slate-400 mb-1">Break Mins</label>
+              <input id="autoBreak1Mins" type="number" min="0" max="60" value="15" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-surface-container-low dark:bg-slate-950 px-2.5 py-1.5 text-xs tabular-nums text-on-surface dark:text-white">
+            </div>
+            <div>
+              <label for="autoLunchAfter" class="block text-[11px] font-semibold uppercase text-on-surface-variant dark:text-slate-400 mb-1">Lunch After</label>
+              <input id="autoLunchAfter" type="number" min="0" max="7" value="5" placeholder="0=none" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-surface-container-low dark:bg-slate-950 px-2.5 py-1.5 text-xs tabular-nums text-on-surface dark:text-white">
+            </div>
+            <div>
+              <label for="autoLunchMins" class="block text-[11px] font-semibold uppercase text-on-surface-variant dark:text-slate-400 mb-1">Lunch Mins</label>
+              <input id="autoLunchMins" type="number" min="0" max="90" value="45" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-surface-container-low dark:bg-slate-950 px-2.5 py-1.5 text-xs tabular-nums text-on-surface dark:text-white">
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <p class="text-[11px] text-on-surface-variant dark:text-slate-400">Preview loads into the table below so you can fine-tune any individual period before saving.</p>
+            <button id="autoGenerateBtn" type="button" class="px-4 py-1.5 rounded-lg bg-secondary-container text-on-secondary-container dark:bg-slate-800 dark:text-slate-100 hover:bg-primary/15 text-xs font-semibold">Generate Preview</button>
+          </div>
+        </div>
+
+        <!-- Editable Daily Bell Schedule Table -->
+        <div class="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-outline-variant/30 dark:border-slate-800 overflow-hidden">
+          <div class="p-4 border-b border-outline-variant/25 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base font-bold font-headline text-on-surface dark:text-white">Daily Bell Schedule &amp; Period Durations</h2>
+              <p id="sessionsSummaryText" class="text-xs text-on-surface-variant dark:text-slate-400 mt-0.5">Loading...</p>
+            </div>
+            <div data-edit-only class="flex flex-wrap items-center gap-2">
+              <button id="addTeachingSlotBtn" type="button" class="px-3 py-1.5 rounded-lg bg-surface-container-low dark:bg-slate-800 border border-outline-variant/50 dark:border-slate-700 text-xs font-semibold text-on-surface dark:text-slate-200 hover:bg-primary/10">+ Teaching Session</button>
+              <button id="addBreakSlotBtn" type="button" class="px-3 py-1.5 rounded-lg bg-surface-container-low dark:bg-slate-800 border border-outline-variant/50 dark:border-slate-700 text-xs font-semibold text-on-surface dark:text-slate-200 hover:bg-amber-500/10">+ Break / Recess</button>
+              <button id="saveSessionsBtn" type="button" class="px-4 py-1.5 rounded-lg bg-primary hover:bg-primary-dim text-white text-xs font-semibold shadow-sm">Save Schedule</button>
+            </div>
+          </div>
+
+          <div class="table-scroll-region">
+            <table class="w-full text-left border-collapse text-xs min-w-[740px]">
+              <thead class="bg-surface-container-low dark:bg-slate-950 text-on-surface-variant dark:text-slate-400 uppercase tracking-wider text-[11px]">
+                <tr>
+                  <th class="py-2.5 px-3 font-bold">#</th>
+                  <th class="py-2.5 px-3 font-bold">Type</th>
+                  <th class="py-2.5 px-3 font-bold">Label</th>
+                  <th class="py-2.5 px-3 font-bold">Start Time</th>
+                  <th class="py-2.5 px-3 font-bold">Duration (min)</th>
+                  <th class="py-2.5 px-3 font-bold">End Time</th>
+                  <th class="py-2.5 px-3 font-bold text-right">Order / Remove</th>
+                </tr>
+              </thead>
+              <tbody id="sessionsTableBody" class="divide-y divide-outline-variant/25 dark:divide-slate-800"></tbody>
+            </table>
+          </div>
+          <div class="px-4 py-3 bg-surface-container-low/50 dark:bg-slate-950/60 border-t border-outline-variant/25 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-on-surface-variant dark:text-slate-400">
+            <span id="sessionsDirtyNotice" class="font-medium">All changes saved.</span>
+            <button id="rechainTimesBtn" data-edit-only type="button" class="px-2.5 py-1 rounded-md border border-outline-variant/50 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold text-primary dark:text-primary-fixed hover:bg-primary/10">Auto-Chain End &rarr; Next Start</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL: Create / Edit Class -->
+  <dialog id="classDialog" aria-labelledby="classDialogTitle" class="w-full max-w-lg rounded-2xl p-0 bg-white dark:bg-slate-900 text-on-surface dark:text-slate-100 border border-outline-variant/50 dark:border-slate-700 shadow-2xl">
+    <form id="classForm">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-outline-variant/30 dark:border-slate-800">
+        <h2 id="classDialogTitle" class="text-base font-bold font-headline">Add Class</h2>
+        <button type="button" data-close-dialog="classDialog" aria-label="Close" class="w-8 h-8 rounded-lg bg-surface-container-low dark:bg-slate-800 text-lg leading-none flex items-center justify-center">&times;</button>
+      </div>
+      <div class="p-5 space-y-4">
+        <input id="clsIdInput" type="hidden">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="sm:col-span-2">
+            <label for="clsNameInput" class="block text-xs font-semibold uppercase text-on-surface-variant dark:text-slate-400 mb-1">Class Name</label>
+            <input id="clsNameInput" type="text" required maxlength="40" placeholder="e.g. Class 2" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+          </div>
+          <div>
+            <label for="clsSectionInput" class="block text-xs font-semibold uppercase text-on-surface-variant dark:text-slate-400 mb-1">Section</label>
+            <input id="clsSectionInput" type="text" required maxlength="10" value="A" placeholder="A" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm uppercase">
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="sm:col-span-2">
+            <label for="clsDisplayInput" class="block text-xs font-semibold uppercase text-on-surface-variant dark:text-slate-400 mb-1">Display Name (optional)</label>
+            <input id="clsDisplayInput" type="text" maxlength="50" placeholder="Auto e.g. Class 2-A" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+          </div>
+          <div>
+            <label for="clsSortInput" class="block text-xs font-semibold uppercase text-on-surface-variant dark:text-slate-400 mb-1">Sort Order</label>
+            <input id="clsSortInput" type="number" min="0" max="999" placeholder="Auto" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm tabular-nums">
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="clsRoomSelect" class="block text-xs font-semibold uppercase text-on-surface-variant dark:text-slate-400 mb-1">Assign Room</label>
+            <select id="clsRoomSelect" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs"></select>
+          </div>
+          <div>
+            <label for="clsTeacherSelect" class="block text-xs font-semibold uppercase text-on-surface-variant dark:text-slate-400 mb-1">Class Teacher</label>
+            <select id="clsTeacherSelect" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs"></select>
+          </div>
+        </div>
+        <label class="inline-flex items-center gap-2 text-xs text-on-surface-variant dark:text-slate-400 cursor-pointer">
+          <input id="clsReplaceConflict" type="checkbox" class="rounded border-outline-variant text-primary">
+          <span>If room or teacher is already assigned to another class, move them here.</span>
+        </label>
+      </div>
+      <div class="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-outline-variant/30 dark:border-slate-800 bg-surface-container-low/50 dark:bg-slate-950/60">
+        <button type="button" data-close-dialog="classDialog" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 border border-outline-variant/50 dark:border-slate-700">Cancel</button>
+        <button type="submit" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-primary hover:bg-primary-dim text-white">Save Class</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- MODAL: Assign Subjects to Class -->
+  <dialog id="classSubjectsDialog" aria-labelledby="classSubjectsTitle" class="w-full max-w-2xl rounded-2xl p-0 bg-white dark:bg-slate-900 text-on-surface dark:text-slate-100 border border-outline-variant/50 dark:border-slate-700 shadow-2xl">
+    <div class="flex items-center justify-between px-5 py-4 border-b border-outline-variant/30 dark:border-slate-800">
+      <div>
+        <h2 id="classSubjectsTitle" class="text-base font-bold font-headline">Assign Subjects to Class</h2>
+        <p id="classSubjectsSubtitle" class="text-xs text-on-surface-variant dark:text-slate-400 mt-0.5"></p>
+      </div>
+      <button type="button" data-close-dialog="classSubjectsDialog" aria-label="Close" class="w-8 h-8 rounded-lg bg-surface-container-low dark:bg-slate-800 text-lg leading-none flex items-center justify-center">&times;</button>
+    </div>
+    <div class="p-5 space-y-3 max-h-[65vh] overflow-y-auto">
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span id="classSubjectsCountLabel" class="font-semibold text-primary dark:text-primary-fixed">0 subjects selected</span>
+        <div class="flex gap-2">
+          <button id="csSelectAllBtn" type="button" class="px-2.5 py-1 rounded-md border border-outline-variant/50 dark:border-slate-700 text-[11px] font-semibold">Select All</button>
+          <button id="csClearAllBtn" type="button" class="px-2.5 py-1 rounded-md border border-outline-variant/50 dark:border-slate-700 text-[11px] font-semibold">Clear</button>
+        </div>
+      </div>
+      <div id="classSubjectsChecklist" class="space-y-2"></div>
+    </div>
+    <div class="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-outline-variant/30 dark:border-slate-800 bg-surface-container-low/50 dark:bg-slate-950/60">
+      <button type="button" data-close-dialog="classSubjectsDialog" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 border border-outline-variant/50 dark:border-slate-700">Cancel</button>
+      <button id="saveClassSubjectsBtn" type="button" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-primary hover:bg-primary-dim text-white">Save Subjects</button>
+    </div>
+  </dialog>
+
+  <!-- MODAL: Quick Assign Teacher or Room -->
+  <dialog id="quickAssignDialog" aria-labelledby="quickAssignTitle" class="w-full max-w-md rounded-2xl p-0 bg-white dark:bg-slate-900 text-on-surface dark:text-slate-100 border border-outline-variant/50 dark:border-slate-700 shadow-2xl">
+    <form id="quickAssignForm">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-outline-variant/30 dark:border-slate-800">
+        <h2 id="quickAssignTitle" class="text-base font-bold font-headline">Assign</h2>
+        <button type="button" data-close-dialog="quickAssignDialog" aria-label="Close" class="w-8 h-8 rounded-lg bg-surface-container-low dark:bg-slate-800 text-lg leading-none flex items-center justify-center">&times;</button>
+      </div>
+      <div class="p-5 space-y-4">
+        <p id="quickAssignSubtitle" class="text-xs text-on-surface-variant dark:text-slate-400"></p>
+        <div>
+          <label id="quickAssignLabel" for="quickAssignSelect" class="block text-xs font-semibold uppercase text-on-surface-variant dark:text-slate-400 mb-1">Select</label>
+          <select id="quickAssignSelect" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"></select>
+        </div>
+        <label class="inline-flex items-center gap-2 text-xs text-on-surface-variant dark:text-slate-400 cursor-pointer">
+          <input id="quickAssignReplace" type="checkbox" class="rounded border-outline-variant text-primary">
+          <span id="quickAssignReplaceText">Replace existing assignment if already taken.</span>
+        </label>
+      </div>
+      <div class="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-outline-variant/30 dark:border-slate-800 bg-surface-container-low/50 dark:bg-slate-950/60">
+        <button type="button" data-close-dialog="quickAssignDialog" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 border border-outline-variant/50 dark:border-slate-700">Cancel</button>
+        <button type="submit" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-primary hover:bg-primary-dim text-white">Save Assignment</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- MODAL: Create / Edit Subject -->
+  <dialog id="subjectDialog" aria-labelledby="subjectDialogTitle" class="w-full max-w-md rounded-2xl p-0 bg-white dark:bg-slate-900 text-on-surface dark:text-slate-100 border border-outline-variant/50 dark:border-slate-700 shadow-2xl">
+    <form id="subjectForm">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-outline-variant/30 dark:border-slate-800">
+        <h2 id="subjectDialogTitle" class="text-base font-bold font-headline">Add Subject</h2>
+        <button type="button" data-close-dialog="subjectDialog" aria-label="Close" class="w-8 h-8 rounded-lg bg-surface-container-low dark:bg-slate-800 text-lg leading-none flex items-center justify-center">&times;</button>
+      </div>
+      <div class="p-5 space-y-4">
+        <input id="subIdInput" type="hidden">
+        <div>
+          <label for="subNameInput" class="block text-xs font-semibold uppercase text-on-surface-variant dark:text-slate-400 mb-1">Subject Name</label>
+          <input id="subNameInput" type="text" required maxlength="60" placeholder="e.g. Mathematics" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="subCodeInput" class="block text-xs font-semibold uppercase text-on-surface-variant dark:text-slate-400 mb-1">Subject Code</label>
+            <input id="subCodeInput" type="text" required maxlength="16" placeholder="e.g. MATH" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm uppercase font-mono">
+          </div>
+          <div>
+            <label for="subCategorySelect" class="block text-xs font-semibold uppercase text-on-surface-variant dark:text-slate-400 mb-1">Category</label>
+            <select id="subCategorySelect" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"></select>
+          </div>
+        </div>
+        <div>
+          <label for="subDescInput" class="block text-xs font-semibold uppercase text-on-surface-variant dark:text-slate-400 mb-1">Description (optional)</label>
+          <textarea id="subDescInput" rows="2" maxlength="160" placeholder="Short syllabus or department note..." class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs"></textarea>
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-outline-variant/30 dark:border-slate-800 bg-surface-container-low/50 dark:bg-slate-950/60">
+        <button type="button" data-close-dialog="subjectDialog" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 border border-outline-variant/50 dark:border-slate-700">Cancel</button>
+        <button type="submit" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-primary hover:bg-primary-dim text-white">Save Subject</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- MODAL: Assign Subject to Classes -->
+  <dialog id="subjectClassesDialog" aria-labelledby="subjectClassesTitle" class="w-full max-w-lg rounded-2xl p-0 bg-white dark:bg-slate-900 text-on-surface dark:text-slate-100 border border-outline-variant/50 dark:border-slate-700 shadow-2xl">
+    <div class="flex items-center justify-between px-5 py-4 border-b border-outline-variant/30 dark:border-slate-800">
+      <div>
+        <h2 id="subjectClassesTitle" class="text-base font-bold font-headline">Assign Subject to Classes</h2>
+        <p id="subjectClassesSubtitle" class="text-xs text-on-surface-variant dark:text-slate-400 mt-0.5"></p>
+      </div>
+      <button type="button" data-close-dialog="subjectClassesDialog" aria-label="Close" class="w-8 h-8 rounded-lg bg-surface-container-low dark:bg-slate-800 text-lg leading-none flex items-center justify-center">&times;</button>
+    </div>
+    <div class="p-5 space-y-3 max-h-[65vh] overflow-y-auto">
+      <div class="flex items-center justify-between text-xs">
+        <span id="subjectClassesCountLabel" class="font-semibold text-primary dark:text-primary-fixed">0 classes selected</span>
+        <div class="flex gap-2">
+          <button id="scSelectAllBtn" type="button" class="px-2.5 py-1 rounded-md border border-outline-variant/50 dark:border-slate-700 text-[11px] font-semibold">Select All</button>
+          <button id="scClearAllBtn" type="button" class="px-2.5 py-1 rounded-md border border-outline-variant/50 dark:border-slate-700 text-[11px] font-semibold">Clear</button>
+        </div>
+      </div>
+      <div id="subjectClassesGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+    </div>
+    <div class="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-outline-variant/30 dark:border-slate-800 bg-surface-container-low/50 dark:bg-slate-950/60">
+      <button type="button" data-close-dialog="subjectClassesDialog" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 border border-outline-variant/50 dark:border-slate-700">Cancel</button>
+      <button id="saveSubjectClassesBtn" type="button" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-primary hover:bg-primary-dim text-white">Save Mapping</button>
+    </div>
+  </dialog>
+
+  <!-- MODAL: Create / Edit Room -->
+  <dialog id="roomDialog" aria-labelledby="roomDialogTitle" class="w-full max-w-lg rounded-2xl p-0 bg-white dark:bg-slate-900 text-on-surface dark:text-slate-100 border border-outline-variant/50 dark:border-slate-700 shadow-2xl">
+    <form id="roomForm">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-outline-variant/30 dark:border-slate-800">
+        <h2 id="roomDialogTitle" class="text-base font-bold font-headline">Add Room</h2>
+        <button type="button" data-close-dialog="roomDialog" aria-label="Close" class="w-8 h-8 rounded-lg bg-surface-container-low dark:bg-slate-800 text-lg leading-none flex items-center justify-center">&times;</button>
+      </div>
+      <div class="p-5 space-y-4">
+        <input id="rmIdInput" type="hidden">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="rmNumberInput" class="block text-xs font-semibold uppercase text-on-surface-variant dark:text-slate-400 mb-1">Room Number</label>
+            <input id="rmNumberInput" type="text" required maxlength="24" placeholder="e.g. 7, 101, LAB-1" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+          </div>
+          <div>
+            <label for="rmNameInput" class="block text-xs font-semibold uppercase text-on-surface-variant dark:text-slate-400 mb-1">Room Name (optional)</label>
+            <input id="rmNameInput" type="text" maxlength="60" placeholder="e.g. Smart Classroom" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label for="rmBuildingInput" class="block text-xs font-semibold uppercase text-on-surface-variant dark:text-slate-400 mb-1">Building / Wing</label>
+            <input id="rmBuildingInput" type="text" maxlength="60" placeholder="e.g. Primary Wing" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs">
+          </div>
+          <div>
+            <label for="rmFloorInput" class="block text-xs font-semibold uppercase text-on-surface-variant dark:text-slate-400 mb-1">Floor</label>
+            <input id="rmFloorInput" type="text" maxlength="30" placeholder="e.g. Ground Floor" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs">
+          </div>
+          <div>
+            <label for="rmCapacityInput" class="block text-xs font-semibold uppercase text-on-surface-variant dark:text-slate-400 mb-1">Capacity</label>
+            <input id="rmCapacityInput" type="number" min="0" max="2000" value="40" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs tabular-nums">
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="rmTypeSelect" class="block text-xs font-semibold uppercase text-on-surface-variant dark:text-slate-400 mb-1">Room Type</label>
+            <select id="rmTypeSelect" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs"></select>
+          </div>
+          <div>
+            <label for="rmStatusSelect" class="block text-xs font-semibold uppercase text-on-surface-variant dark:text-slate-400 mb-1">Status</label>
+            <select id="rmStatusSelect" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs">
+              <option value="Active">Active</option>
+              <option value="Maintenance">Maintenance</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label for="rmAssignClassSelect" class="block text-xs font-semibold uppercase text-on-surface-variant dark:text-slate-400 mb-1">Assign to Class (e.g. Room No. 7 = Class 2-A)</label>
+          <select id="rmAssignClassSelect" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs"></select>
+        </div>
+        <label class="inline-flex items-center gap-2 text-xs text-on-surface-variant dark:text-slate-400 cursor-pointer">
+          <input id="rmReplaceConflict" type="checkbox" class="rounded border-outline-variant text-primary">
+          <span>Move class here even if it already has another room.</span>
+        </label>
+        <div>
+          <label for="rmNotesInput" class="block text-xs font-semibold uppercase text-on-surface-variant dark:text-slate-400 mb-1">Notes (optional)</label>
+          <input id="rmNotesInput" type="text" maxlength="160" placeholder="Projector, AC, lab benches..." class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs">
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-outline-variant/30 dark:border-slate-800 bg-surface-container-low/50 dark:bg-slate-950/60">
+        <button type="button" data-close-dialog="roomDialog" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 border border-outline-variant/50 dark:border-slate-700">Cancel</button>
+        <button type="submit" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-primary hover:bg-primary-dim text-white">Save Room</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="vidyaToast" role="status" aria-live="polite" class="fixed top-20 right-5 z-50 hidden items-center gap-2.5 px-4 py-3 rounded-xl bg-slate-900 text-white text-sm font-medium shadow-lg border border-slate-700"></div>
+
+  <script src="js/security.js"></script>
+  <script src="js/offline-db.js"></script>
+  <script src="js/app-shell.js"></script>
+  <script src="js/academics-setup.js"></script>
+</body>
+</html>

@@ -51,6 +51,10 @@ function readJsonBody(req, maxBytes = 512 * 1024) {
 }
 
 function getClientIp(req) {
+  if (process.env.TRUST_PROXY === '1' || process.env.TRUST_PROXY === 'true') {
+    const xff = String(req?.headers?.['x-forwarded-for'] || '').split(',')[0].trim();
+    if (xff) return xff;
+  }
   return req.socket?.remoteAddress || '127.0.0.1';
 }
 
