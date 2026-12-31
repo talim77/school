@@ -14,6 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/stitch-fixes.css">
 </head>
 <body class="bg-background dark:bg-inverse-surface text-on-background dark:text-slate-100 font-body antialiased min-h-screen">
 
@@ -126,12 +127,15 @@
           <!-- Dynamic Body (Staff Checkboxes OR Teacher Class Checkboxes OR Admin Notice) -->
           <div id="detailEditorBody" class="p-6"></div>
 
-          <div id="detailFooterBar" class="sticky bottom-0 px-6 py-4 bg-white dark:bg-slate-900 border-t border-outline-variant/50 dark:border-slate-800 flex items-center justify-end gap-3">
-            <button id="resetDefaultsBtn" type="button" class="px-4 py-2 rounded-lg border border-outline-variant dark:border-slate-700 text-sm font-semibold text-on-surface dark:text-slate-200 hover:bg-surface-container-low dark:hover:bg-slate-800">
+          <div id="detailFooterBar" class="sticky bottom-0 px-6 py-4 bg-white dark:bg-slate-900 border-t border-outline-variant/50 dark:border-slate-800 flex flex-wrap items-center justify-end gap-2.5">
+            <button id="resetDefaultsBtn" type="button" class="vos-btn-secondary">
               Reset Defaults
             </button>
-            <button id="savePermissionsBtn" type="button" class="px-5 py-2 rounded-lg bg-primary hover:bg-primary-dim text-white text-sm font-semibold shadow-sm">
+            <button id="savePermissionsBtn" type="button" class="vos-btn-primary">
               Save Custom Permissions
+            </button>
+            <button id="deleteUserBtn" type="button" class="hidden vos-btn-danger">
+              Delete Account
             </button>
           </div>
         </section>

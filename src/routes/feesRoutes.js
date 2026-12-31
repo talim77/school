@@ -61,6 +61,100 @@ function getStudentWithLedger(db, schoolId, studentId, ay) {
 async function handleFeesRoutes(req, res, pathname, ctx) {
   const { db, session } = ctx;
 
+  // GET /api/fees/overview — All active students with itemized fees & live totals (for Cards/Table & Lookup)
+  if (req.method === 'GET' && pathname === '/api/fees/overview') {
+    if (!requireAuth(req, res, ctx)) return true;
+    if (!requirePermission(res, session.user, 'fees', 'view')) return true;
+
+    const schoolId = session.schoolId;
+    const ay = session.academicYear || getActiveAcademicYear(db, schoolId);
+    const tz = getSchoolTimezone(db, schoolId);
+
+    const classes = db.prepare(`
+      SELECT id, name, section, display_name, sort_order
+      FROM classes
+      WHERE school_id = ?
+      ORDER BY sort_order ASC, display_name ASC
+    `).all(schoolId);
+
+    const studentRows = db.prepare(`
+      SELECT s.id, s.adm_no, s.roll_no, s.name, s.class_id, s.father_name, s.father_phone,
+             s.admission_date, s.admission_type, s.gender, s.status,
+             c.display_name AS class_name, c.sort_order AS class_sort
+      FROM students s
+      JOIN classes c ON c.id = s.class_id AND c.school_id = s.school_id
+      WHERE s.school_id = ? AND s.academic_year = ? AND s.status = 'Active'
+      ORDER BY c.sort_order ASC, CAST(s.roll_no AS INTEGER) ASC, s.adm_no ASC
+    `).all(schoolId, ay);
+
+    const feeRows = db.prepare(`
+      SELECT id, student_id, fee_head, due_date, amount, paid_amount, status, receipt_no
+      FROM fee_items
+      WHERE school_id = ? AND academic_year = ?
+      ORDER BY rowid ASC
+    `).all(schoolId, ay);
+
+    const feesByStu = new Map();
+    for (const f of feeRows) {
+      if (!feesByStu.has(f.student_id)) feesByStu.set(f.student_id, []);
+      feesByStu.get(f.student_id).push(f);
+    }
+
+    let totalCollected = 0;
+    let totalOutstanding = 0;
+    let studentsWithDue = 0;
+
+    const students = studentRows.map((s) => {
+      const items = feesByStu.get(s.id) || [];
+      let stuTotal = 0;
+      let stuPaid = 0;
+      let stuDue = 0;
+      let pendingCount = 0;
+      for (const it of items) {
+        const amt = Number(it.amount) || 0;
+        const paid = Number(it.paid_amount) || 0;
+        const due = Math.max(0, amt - paid);
+        stuTotal += amt;
+        stuPaid += paid;
+        stuDue += due;
+        if (it.status !== 'Paid' && due > 0) pendingCount += 1;
+      }
+      totalCollected += stuPaid;
+      totalOutstanding += stuDue;
+      if (stuDue > 0) studentsWithDue += 1;
+      return {
+        ...s,
+        feeItems: items,
+        totalAmount: stuTotal,
+        totalPaid: stuPaid,
+        totalDue: stuDue,
+        pendingCount
+      };
+    });
+
+    const receiptStats = db.prepare(`
+      SELECT COUNT(*) AS cnt, COALESCE(SUM(total_amount), 0) AS total
+      FROM fee_receipts
+      WHERE school_id = ? AND academic_year = ?
+    `).get(schoolId, ay);
+
+    return sendJson(res, 200, {
+      academicYear: ay,
+      today: formatTodayDDMMYYYY(tz),
+      nextReceiptPreview: nextReceiptNumber(db, schoolId, ay),
+      classes,
+      students,
+      stats: {
+        totalCollected,
+        totalReceiptsAmount: Number(receiptStats?.total) || 0,
+        totalOutstanding,
+        totalReceipts: Number(receiptStats?.cnt) || 0,
+        studentCount: students.length,
+        studentsWithDue
+      }
+    });
+  }
+
   // GET /api/students/search?q=...
   if (req.method === 'GET' && pathname === '/api/students/search') {
     if (!requireAuth(req, res, ctx)) return true;
@@ -325,7 +419,7 @@ async function handleFeesRoutes(req, res, pathname, ctx) {
         const pendingItems = db.prepare(`
           SELECT * FROM fee_items
           WHERE school_id = ? AND student_id = ? AND academic_year = ? AND status != 'Paid' AND amount > paid_amount
-          ORDER BY CASE WHEN fee_head LIKE '%Annual School Fee%' THEN 0 ELSE 1 END, rowid ASC
+          ORDER BY CASE WHEN fee_head LIKE '%School Monthly Fee%' THEN 0 ELSE 1 END, rowid ASC
         `).all(schoolId, studentId, ay);
 
         const totalDue = pendingItems.reduce((sum, f) => sum + (f.amount - f.paid_amount), 0);

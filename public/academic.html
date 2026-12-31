@@ -14,6 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/stitch-fixes.css">
 </head>
 <body class="bg-surface dark:bg-inverse-surface text-on-surface dark:text-slate-100 font-body antialiased min-h-screen">
 
@@ -213,6 +214,24 @@
         <button id="slotModalCancelBtn" type="button" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 border border-outline-variant/50 dark:border-slate-700 text-on-surface dark:text-slate-200 hover:bg-surface-container-low dark:hover:bg-slate-700">Cancel</button>
         <button id="slotModalSaveBtn" type="button" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-primary hover:bg-primary-dim text-white shadow-sm">Save Slot</button>
       </div>
+    </div>
+  </dialog>
+
+  <!-- Pending Subjects Modal -->
+  <dialog id="pendingSubjectsDialog" aria-labelledby="pendingSubTitle" class="w-full max-w-md rounded-2xl p-0 bg-white dark:bg-slate-900 text-on-surface dark:text-slate-100 border border-outline-variant/50 dark:border-slate-700 shadow-2xl">
+    <div class="flex items-center justify-between px-5 py-4 border-b border-outline-variant/30 dark:border-slate-800">
+      <div>
+        <h2 id="pendingSubTitle" class="text-base font-bold font-headline">Pending Subjects</h2>
+        <p id="pendingSubSubtitle" class="text-xs text-on-surface-variant dark:text-slate-400 mt-0.5"></p>
+      </div>
+      <button type="button" id="closePendingSubBtn" aria-label="Close" class="w-8 h-8 rounded-lg bg-surface-container-low dark:bg-slate-800 text-lg leading-none flex items-center justify-center">&times;</button>
+    </div>
+    <div class="p-5 space-y-3">
+      <div id="pendingSubAlert" class="hidden rounded-lg px-3 py-2 text-xs font-semibold"></div>
+      <div id="pendingSubList" class="flex flex-wrap gap-2"></div>
+    </div>
+    <div class="flex items-center justify-end px-5 py-3 border-t border-outline-variant/30 dark:border-slate-800 bg-surface-container-low/50 dark:bg-slate-950/60">
+      <button type="button" id="okPendingSubBtn" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-primary text-white hover:bg-primary-dim">Close</button>
     </div>
   </dialog>
 

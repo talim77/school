@@ -15,6 +15,11 @@ const {
   getSessionConfig,
   generateAutoSchedule
 } = require('../utils/schoolSessions');
+const {
+  VALID_FEE_FREQUENCIES,
+  ensureFeeTables,
+  computeDueDateForFee
+} = require('../db/feeSchedule');
 
 const VALID_SUBJECT_CATEGORIES = ['Core', 'Language', 'Science', 'Commerce', 'Elective', 'Lab', 'Activity'];
 const VALID_ROOM_TYPES = ['Classroom', 'Science Lab', 'Computer Lab', 'Library', 'Activity Room', 'Auditorium', 'Staff Room', 'Other'];
@@ -111,6 +116,7 @@ function buildOverviewPayload(db, schoolId, ay, canEdit) {
   ensureDefaultSessions(db, schoolId);
   ensureRoomsFromClasses(db, schoolId);
   ensureDefaultClassSubjects(db, schoolId);
+  ensureFeeTables(db, schoolId);
 
   const classesRaw = db.prepare(`
     SELECT c.id, c.name, c.section, c.display_name, c.room, c.room_id, c.class_teacher_emp_id, c.sort_order,
@@ -166,14 +172,176 @@ function buildOverviewPayload(db, schoolId, ay, canEdit) {
     });
   }
 
+  const allocRowsForClasses = db.prepare(`
+    SELECT a.class_id, a.session_number, a.day_of_week, s.name AS subject_name, s.code AS subject_code
+    FROM session_allocations a
+    JOIN subjects s ON s.id = a.subject_id AND s.school_id = a.school_id
+    WHERE a.school_id = ? AND a.academic_year = ?
+    ORDER BY a.session_number ASC, CASE WHEN a.day_of_week = 'MON-SAT' THEN 0 ELSE 1 END ASC
+  `).all(schoolId, ay);
+
+  const sessionSlotsByClass = new Map();
+  for (const ar of allocRowsForClasses) {
+    if (!sessionSlotsByClass.has(ar.class_id)) sessionSlotsByClass.set(ar.class_id, new Map());
+    const slotMap = sessionSlotsByClass.get(ar.class_id);
+    if (!slotMap.has(ar.session_number)) {
+      slotMap.set(ar.session_number, {
+        sessionNumber: ar.session_number,
+        subjectName: ar.subject_name,
+        subjectCode: ar.subject_code,
+        dayOfWeek: ar.day_of_week
+      });
+    }
+  }
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS subject_templates (
+      id TEXT PRIMARY KEY,
+      school_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      description TEXT DEFAULT '',
+      subject_ids_json TEXT NOT NULL DEFAULT '[]',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  `);
+
+  const templatesRaw = db.prepare(`
+    SELECT id, name, description, subject_ids_json, updated_at
+    FROM subject_templates
+    WHERE school_id = ?
+    ORDER BY name ASC
+  `).all(schoolId);
+
+  const subjectById = new Map(subjectsRaw.map((s) => [s.id, s]));
+  const subjectTemplates = templatesRaw.map((t) => {
+    const ids = safeJsonParse(t.subject_ids_json, []).filter((sid) => subjectById.has(sid));
+    return {
+      id: t.id,
+      name: t.name,
+      description: t.description || '',
+      subjectIds: ids,
+      subjects: ids.map((sid) => {
+        const s = subjectById.get(sid);
+        return { id: s.id, name: s.name, code: s.code };
+      }),
+      updatedAt: t.updated_at
+    };
+  });
+
+  const feeHeadsRaw = db.prepare(`
+    SELECT id, name, code, frequency, default_amount, admission_only, due_day, description, sort_order
+    FROM fee_heads
+    WHERE school_id = ?
+    ORDER BY sort_order ASC, name ASC
+  `).all(schoolId);
+
+  const classFeeRows = db.prepare(`
+    SELECT cf.class_id, cf.fee_head_id, cf.amount, cf.frequency, cf.admission_only, cf.due_date,
+           fh.name AS fee_name, fh.code AS fee_code, fh.due_day AS default_due_day, fh.sort_order AS fee_sort
+    FROM class_fees cf
+    JOIN fee_heads fh ON fh.id = cf.fee_head_id AND fh.school_id = cf.school_id
+    WHERE cf.school_id = ?
+    ORDER BY fh.sort_order ASC, fh.name ASC
+  `).all(schoolId);
+
+  const feesByClass = new Map();
+  const classesByFeeHead = new Map();
+  for (const row of classFeeRows) {
+    if (!feesByClass.has(row.class_id)) feesByClass.set(row.class_id, []);
+    feesByClass.get(row.class_id).push({
+      feeHeadId: row.fee_head_id,
+      name: row.fee_name,
+      code: row.fee_code,
+      amount: Number(row.amount) || 0,
+      frequency: row.frequency || 'Monthly',
+      admissionOnly: Boolean(row.admission_only),
+      dueDate: row.due_date || row.default_due_day || '10'
+    });
+
+    if (!classesByFeeHead.has(row.fee_head_id)) classesByFeeHead.set(row.fee_head_id, []);
+    classesByFeeHead.get(row.fee_head_id).push({
+      classId: row.class_id,
+      amount: Number(row.amount) || 0,
+      frequency: row.frequency || 'Monthly',
+      admissionOnly: Boolean(row.admission_only),
+      dueDate: row.due_date || row.default_due_day || '10'
+    });
+  }
+
+  const feeHeadById = new Map(feeHeadsRaw.map((h) => [h.id, h]));
+  const feeTemplatesRaw = db.prepare(`
+    SELECT id, name, description, items_json, updated_at
+    FROM fee_templates
+    WHERE school_id = ?
+    ORDER BY name ASC
+  `).all(schoolId);
+
+  const feeTemplates = feeTemplatesRaw.map((t) => {
+    const items = safeJsonParse(t.items_json, [])
+      .filter((it) => it && feeHeadById.has(it.feeHeadId))
+      .map((it) => {
+        const h = feeHeadById.get(it.feeHeadId);
+        return {
+          feeHeadId: it.feeHeadId,
+          name: h.name,
+          code: h.code,
+          amount: Math.max(0, Math.round(Number(it.amount) || 0)),
+          frequency: VALID_FEE_FREQUENCIES.includes(it.frequency) ? it.frequency : h.frequency,
+          admissionOnly: it.admissionOnly !== undefined ? Boolean(it.admissionOnly) : Boolean(h.admission_only),
+          dueDate: it.dueDate || h.due_day || '10'
+        };
+      });
+    const monthlyTotal = items.filter((i) => i.frequency === 'Monthly' && !i.admissionOnly).reduce((s, i) => s + i.amount, 0);
+    return {
+      id: t.id,
+      name: t.name,
+      description: t.description || '',
+      items,
+      monthlyTotal,
+      updatedAt: t.updated_at
+    };
+  });
+
+  const feeHeads = feeHeadsRaw.map((h) => {
+    const mapped = classesByFeeHead.get(h.id) || [];
+    return {
+      id: h.id,
+      name: h.name,
+      code: h.code,
+      frequency: h.frequency || 'Monthly',
+      defaultAmount: Number(h.default_amount) || 0,
+      admissionOnly: Boolean(h.admission_only),
+      dueDay: h.due_day || '10',
+      description: h.description || '',
+      sortOrder: h.sort_order || 0,
+      classCount: mapped.length,
+      assignedClasses: mapped
+    };
+  });
+
   const classes = classesRaw.map((c) => {
     const mapped = subjectsByClass.get(c.id) || [];
     const totalWeeklyPeriods = mapped.reduce((sum, m) => sum + (Number(m.periodsPerWeek) || 0), 0);
+    const slotMap = sessionSlotsByClass.get(c.id);
+    const sessionSlots = slotMap ? Array.from(slotMap.values()).sort((a, b) => a.sessionNumber - b.sessionNumber) : [];
+    const mappedFees = feesByClass.get(c.id) || [];
+    const monthlyTotal = mappedFees
+      .filter((f) => f.frequency === 'Monthly' && !f.admissionOnly)
+      .reduce((sum, f) => sum + (Number(f.amount) || 0), 0);
+    const otherTotal = mappedFees
+      .filter((f) => f.frequency !== 'Monthly')
+      .reduce((sum, f) => sum + (Number(f.amount) || 0), 0);
     return {
       ...c,
       subjectCount: mapped.length,
       totalWeeklyPeriods,
-      subjects: mapped
+      subjects: mapped,
+      sessionSlots,
+      fees: mappedFees,
+      feeCount: mappedFees.length,
+      monthlyTotal,
+      otherTotal
     };
   });
 
@@ -237,19 +405,25 @@ function buildOverviewPayload(db, schoolId, ay, canEdit) {
     maxAllocatedSession,
     classes,
     subjects,
+    subjectTemplates,
+    feeHeads,
+    feeTemplates,
     rooms: roomsRaw,
     teachers,
     sessions: sessionConfig,
     meta: {
       subjectCategories: VALID_SUBJECT_CATEGORIES,
       roomTypes: VALID_ROOM_TYPES,
-      roomStatuses: VALID_ROOM_STATUSES
+      roomStatuses: VALID_ROOM_STATUSES,
+      feeFrequencies: VALID_FEE_FREQUENCIES
     },
     counts: {
       totalClasses: classes.length,
       classesWithTeacher: classes.filter((c) => Boolean(c.class_teacher_emp_id)).length,
       classesWithRoom: classes.filter((c) => Boolean(c.room_id || c.room)).length,
+      classesWithFees: classes.filter((c) => c.feeCount > 0).length,
       totalSubjects: subjects.length,
+      totalFeeHeads: feeHeads.length,
       totalRooms: roomsRaw.length,
       assignedRooms: roomsRaw.filter((r) => Boolean(r.assigned_class_id)).length,
       vacantRooms: roomsRaw.filter((r) => !r.assigned_class_id && r.status === 'Active').length,
@@ -1049,6 +1223,583 @@ async function handleSetupRoutes(req, res, pathname, ctx) {
     }
 
     return sendJson(res, 200, getSessionConfig(db, schoolId));
+  }
+
+  // Ensure subject_templates table exists before handling template endpoints
+  if (pathname.startsWith('/api/setup/subject-templates') || pathname.endsWith('/apply-template')) {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS subject_templates (
+        id TEXT PRIMARY KEY,
+        school_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        description TEXT DEFAULT '',
+        subject_ids_json TEXT NOT NULL DEFAULT '[]',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    `);
+  }
+
+  // GET /api/setup/subject-templates
+  if (req.method === 'GET' && pathname === '/api/setup/subject-templates') {
+    if (!requireAuth(req, res, ctx)) return true;
+    if (!requirePermission(res, session.user, 'academic', 'view')) return true;
+    const schoolId = session.schoolId;
+    const rows = db.prepare('SELECT id, name, description, subject_ids_json, updated_at FROM subject_templates WHERE school_id = ? ORDER BY name ASC').all(schoolId);
+    const allSubs = db.prepare('SELECT id, name, code FROM subjects WHERE school_id = ?').all(schoolId);
+    const subMap = new Map(allSubs.map((s) => [s.id, s]));
+    const templates = rows.map((t) => {
+      const ids = safeJsonParse(t.subject_ids_json, []).filter((id) => subMap.has(id));
+      return {
+        id: t.id,
+        name: t.name,
+        description: t.description || '',
+        subjectIds: ids,
+        subjects: ids.map((id) => subMap.get(id)),
+        updatedAt: t.updated_at
+      };
+    });
+    return sendJson(res, 200, { templates });
+  }
+
+  // POST /api/setup/subject-templates
+  if (req.method === 'POST' && pathname === '/api/setup/subject-templates') {
+    if (!requireAuth(req, res, ctx)) return true;
+    if (!requirePermission(res, session.user, 'academic', 'edit')) return true;
+    const schoolId = session.schoolId;
+    const body = await readJsonBody(req);
+    const name = sanitizeText(body.name, 80);
+    const description = sanitizeText(body.description || '', 160);
+    const validSubIds = new Set(db.prepare('SELECT id FROM subjects WHERE school_id = ?').all(schoolId).map((s) => s.id));
+    const subjectIds = Array.isArray(body.subjectIds)
+      ? [...new Set(body.subjectIds.map((id) => sanitizeText(id, 40)).filter((id) => validSubIds.has(id)))]
+      : [];
+    if (!name) return sendJson(res, 400, { error: 'Template name is required (e.g. Class 1 to 5).' });
+    if (subjectIds.length === 0) return sendJson(res, 400, { error: 'Select at least 1 subject for the template.' });
+
+    const id = 'tpl_' + generateRandomHex(6);
+    const nowIso = new Date().toISOString();
+    db.prepare(`
+      INSERT INTO subject_templates (id, school_id, name, description, subject_ids_json, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(id, schoolId, name, description, JSON.stringify(subjectIds), nowIso, nowIso);
+    recordAuditLog(db, req, session.user, 'SUBJECT_TEMPLATE_CREATED', name, `${subjectIds.length} subjects`, schoolId);
+    return sendJson(res, 201, { id, name, subjectCount: subjectIds.length });
+  }
+
+  // PUT /api/setup/subject-templates/:id
+  const tplMatch = pathname.match(/^\/api\/setup\/subject-templates\/([a-zA-Z0-9_-]+)$/);
+  if (req.method === 'PUT' && tplMatch) {
+    if (!requireAuth(req, res, ctx)) return true;
+    if (!requirePermission(res, session.user, 'academic', 'edit')) return true;
+    const schoolId = session.schoolId;
+    const existing = db.prepare('SELECT id FROM subject_templates WHERE id = ? AND school_id = ?').get(tplMatch[1], schoolId);
+    if (!existing) return sendJson(res, 404, { error: 'Template not found.' });
+    const body = await readJsonBody(req);
+    const name = sanitizeText(body.name, 80);
+    const description = sanitizeText(body.description || '', 160);
+    const validSubIds = new Set(db.prepare('SELECT id FROM subjects WHERE school_id = ?').all(schoolId).map((s) => s.id));
+    const subjectIds = Array.isArray(body.subjectIds)
+      ? [...new Set(body.subjectIds.map((id) => sanitizeText(id, 40)).filter((id) => validSubIds.has(id)))]
+      : [];
+    if (!name) return sendJson(res, 400, { error: 'Template name is required.' });
+    if (subjectIds.length === 0) return sendJson(res, 400, { error: 'Select at least 1 subject.' });
+    db.prepare('UPDATE subject_templates SET name = ?, description = ?, subject_ids_json = ?, updated_at = ? WHERE id = ? AND school_id = ?')
+      .run(name, description, JSON.stringify(subjectIds), new Date().toISOString(), tplMatch[1], schoolId);
+    return sendJson(res, 200, { id: tplMatch[1], name, subjectCount: subjectIds.length });
+  }
+
+  // DELETE /api/setup/subject-templates/:id
+  if (req.method === 'DELETE' && tplMatch) {
+    if (!requireAuth(req, res, ctx)) return true;
+    if (!requirePermission(res, session.user, 'academic', 'edit')) return true;
+    const schoolId = session.schoolId;
+    db.prepare('DELETE FROM subject_templates WHERE id = ? AND school_id = ?').run(tplMatch[1], schoolId);
+    return sendJson(res, 200, { deleted: true, id: tplMatch[1] });
+  }
+
+  // POST /api/setup/classes/:id/apply-template — 1-click apply template subjects to a class
+  const applyTplMatch = pathname.match(/^\/api\/setup\/classes\/([a-zA-Z0-9_-]+)\/apply-template$/);
+  if (req.method === 'POST' && applyTplMatch) {
+    if (!requireAuth(req, res, ctx)) return true;
+    if (!requirePermission(res, session.user, 'academic', 'edit')) return true;
+    const schoolId = session.schoolId;
+    const classId = applyTplMatch[1];
+    const body = await readJsonBody(req);
+    const templateId = sanitizeText(body.templateId, 40);
+    const replaceExisting = body.replaceExisting !== false;
+
+    const cls = db.prepare('SELECT id, display_name FROM classes WHERE id = ? AND school_id = ?').get(classId, schoolId);
+    if (!cls) return sendJson(res, 404, { error: 'Class not found.' });
+    const tpl = db.prepare('SELECT * FROM subject_templates WHERE id = ? AND school_id = ?').get(templateId, schoolId);
+    if (!tpl) return sendJson(res, 404, { error: 'Subject template not found.' });
+
+    const validSubIds = new Set(db.prepare('SELECT id FROM subjects WHERE school_id = ?').all(schoolId).map((s) => s.id));
+    const subjectIds = safeJsonParse(tpl.subject_ids_json, []).filter((id) => validSubIds.has(id));
+    if (subjectIds.length === 0) return sendJson(res, 400, { error: 'Template has no valid subjects.' });
+
+    runInTransaction(db, () => {
+      if (replaceExisting) {
+        db.prepare('DELETE FROM class_subjects WHERE school_id = ? AND class_id = ?').run(schoolId, classId);
+      }
+      const ins = db.prepare(`
+        INSERT OR IGNORE INTO class_subjects (school_id, class_id, subject_id, periods_per_week, is_mandatory, default_teacher_emp_id, updated_at)
+        VALUES (?, ?, ?, 5, 1, '', ?)
+      `);
+      const nowIso = new Date().toISOString();
+      for (const sid of subjectIds) {
+        ins.run(schoolId, classId, sid, nowIso);
+      }
+      recordAuditLog(db, req, session.user, 'TEMPLATE_APPLIED', cls.display_name, `Applied template "${tpl.name}" (${subjectIds.length} subjects)`, schoolId);
+    }, { immediate: true });
+
+    return sendJson(res, 200, { applied: true, classId, templateName: tpl.name, subjectCount: subjectIds.length });
+  }
+
+  // =========================================================================
+  // FEE HEADS, CLASS FEE STRUCTURES & FEE TEMPLATES
+  // =========================================================================
+  if (
+    pathname.startsWith('/api/setup/fee-heads') ||
+    pathname.startsWith('/api/setup/fee-templates') ||
+    pathname.endsWith('/fees') ||
+    pathname.endsWith('/sync-fees-to-students') ||
+    pathname.endsWith('/apply-fee-template')
+  ) {
+    ensureFeeTables(db, session?.schoolId);
+  }
+
+  function syncClassFeesToStudentsTx(schoolId, classId, ay) {
+    const classFees = db.prepare(`
+      SELECT cf.amount, cf.frequency, cf.admission_only, cf.due_date,
+             fh.name AS fee_name, fh.due_day AS default_due_day
+      FROM class_fees cf
+      JOIN fee_heads fh ON fh.id = cf.fee_head_id AND fh.school_id = cf.school_id
+      WHERE cf.school_id = ? AND cf.class_id = ?
+      ORDER BY fh.sort_order ASC, fh.name ASC
+    `).all(schoolId, classId);
+
+    const students = db.prepare(`
+      SELECT id, admission_type FROM students
+      WHERE school_id = ? AND class_id = ? AND academic_year = ? AND status = 'Active'
+    `).all(schoolId, classId, ay);
+
+    let added = 0;
+    let updated = 0;
+    const findItem = db.prepare(`
+      SELECT id, amount, paid_amount, status FROM fee_items
+      WHERE school_id = ? AND student_id = ? AND academic_year = ? AND LOWER(fee_head) = LOWER(?)
+      LIMIT 1
+    `);
+    const insItem = db.prepare(`
+      INSERT INTO fee_items (id, school_id, student_id, academic_year, fee_head, due_date, amount, paid_amount, status, receipt_no)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 0, 'Pending', '')
+    `);
+    const updItem = db.prepare(`
+      UPDATE fee_items SET amount = ?, due_date = ?
+      WHERE id = ? AND school_id = ? AND paid_amount = 0 AND status = 'Pending'
+    `);
+
+    for (const stu of students) {
+      const isNew = stu.admission_type === 'New Admission';
+      for (const cf of classFees) {
+        if (cf.admission_only && !isNew) continue;
+        const amt = Math.max(0, Math.round(Number(cf.amount) || 0));
+        const dueDate = computeDueDateForFee(cf.due_date || cf.default_due_day || '10', ay);
+        const existing = findItem.get(schoolId, stu.id, ay, cf.fee_name);
+        if (!existing) {
+          insItem.run('fee_' + generateRandomHex(8), schoolId, stu.id, ay, cf.fee_name, dueDate, amt);
+          added += 1;
+        } else if (existing.paid_amount === 0 && existing.status === 'Pending' && Number(existing.amount) !== amt) {
+          updItem.run(amt, dueDate, existing.id, schoolId);
+          updated += 1;
+        }
+      }
+    }
+    return { studentCount: students.length, added, updated };
+  }
+
+  // POST /api/setup/fee-heads — Create Fee Head
+  if (req.method === 'POST' && pathname === '/api/setup/fee-heads') {
+    if (!requireAuth(req, res, ctx)) return true;
+    if (!requirePermission(res, session.user, 'academic', 'edit')) return true;
+
+    const schoolId = session.schoolId;
+    const body = await readJsonBody(req);
+    const name = sanitizeText(body.name, 60);
+    const code = sanitizeText(body.code || '', 14).toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    const frequency = VALID_FEE_FREQUENCIES.includes(body.frequency) ? body.frequency : 'Monthly';
+    const defaultAmount = Math.max(0, Math.round(Number(body.defaultAmount) || 0));
+    const admissionOnly = body.admissionOnly ? 1 : 0;
+    const dueDay = sanitizeText(body.dueDay || '10', 20) || '10';
+    const description = sanitizeText(body.description || '', 160);
+
+    if (!name || !code) {
+      return sendJson(res, 400, { error: 'Fee name and code (e.g. MONTHLY, TRN) are required.' });
+    }
+
+    try {
+      const feeHeadId = runInTransaction(db, () => {
+        const dup = db.prepare('SELECT id, name, code FROM fee_heads WHERE school_id = ? AND (LOWER(name) = LOWER(?) OR LOWER(code) = LOWER(?))').get(schoolId, name, code);
+        if (dup) {
+          throw Object.assign(new Error(`Fee head "${dup.name}" (${dup.code}) already exists.`), { statusCode: 409 });
+        }
+        const nextSort = db.prepare('SELECT COALESCE(MAX(sort_order), 0) + 1 AS ns FROM fee_heads WHERE school_id = ?').get(schoolId).ns;
+        const fid = 'fhd_' + generateRandomHex(6);
+        const nowIso = new Date().toISOString();
+        db.prepare(`
+          INSERT INTO fee_heads (id, school_id, name, code, frequency, default_amount, admission_only, due_day, description, sort_order, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(fid, schoolId, name, code, frequency, defaultAmount, admissionOnly, dueDay, description, nextSort, nowIso, nowIso);
+        recordAuditLog(db, req, session.user, 'FEE_HEAD_CREATED', `${name} (${code})`, `${frequency} · ₹${defaultAmount}`, schoolId);
+        return fid;
+      }, { immediate: true });
+      return sendJson(res, 201, { id: feeHeadId });
+    } catch (err) {
+      return sendJson(res, err.statusCode || 500, { error: err.message || 'Failed to create fee head.' });
+    }
+  }
+
+  // PUT /api/setup/fee-heads/:id — Edit Fee Head
+  const feeHeadMatch = pathname.match(/^\/api\/setup\/fee-heads\/([a-zA-Z0-9_-]+)$/);
+  if (req.method === 'PUT' && feeHeadMatch) {
+    if (!requireAuth(req, res, ctx)) return true;
+    if (!requirePermission(res, session.user, 'academic', 'edit')) return true;
+
+    const schoolId = session.schoolId;
+    const feeHeadId = feeHeadMatch[1];
+    const body = await readJsonBody(req);
+
+    try {
+      runInTransaction(db, () => {
+        const existing = db.prepare('SELECT * FROM fee_heads WHERE id = ? AND school_id = ?').get(feeHeadId, schoolId);
+        if (!existing) throw Object.assign(new Error('Fee head not found.'), { statusCode: 404 });
+
+        const name = body.name !== undefined ? sanitizeText(body.name, 60) : existing.name;
+        const code = body.code !== undefined ? sanitizeText(body.code, 14).toUpperCase().replace(/[^A-Z0-9_-]/g, '') : existing.code;
+        const frequency = body.frequency !== undefined && VALID_FEE_FREQUENCIES.includes(body.frequency) ? body.frequency : existing.frequency;
+        const defaultAmount = body.defaultAmount !== undefined ? Math.max(0, Math.round(Number(body.defaultAmount) || 0)) : existing.default_amount;
+        const admissionOnly = body.admissionOnly !== undefined ? (body.admissionOnly ? 1 : 0) : existing.admission_only;
+        const dueDay = body.dueDay !== undefined ? (sanitizeText(body.dueDay, 20) || '10') : existing.due_day;
+        const description = body.description !== undefined ? sanitizeText(body.description, 160) : existing.description;
+
+        if (!name || !code) throw Object.assign(new Error('Fee name and code are required.'), { statusCode: 400 });
+
+        const dup = db.prepare('SELECT id, name, code FROM fee_heads WHERE school_id = ? AND id != ? AND (LOWER(name) = LOWER(?) OR LOWER(code) = LOWER(?))').get(schoolId, feeHeadId, name, code);
+        if (dup) throw Object.assign(new Error(`Another fee head "${dup.name}" (${dup.code}) already exists.`), { statusCode: 409 });
+
+        db.prepare(`
+          UPDATE fee_heads
+          SET name = ?, code = ?, frequency = ?, default_amount = ?, admission_only = ?, due_day = ?, description = ?, updated_at = ?
+          WHERE id = ? AND school_id = ?
+        `).run(name, code, frequency, defaultAmount, admissionOnly, dueDay, description, new Date().toISOString(), feeHeadId, schoolId);
+
+        recordAuditLog(db, req, session.user, 'FEE_HEAD_UPDATED', `${name} (${code})`, `${frequency} · ₹${defaultAmount}`, schoolId);
+      }, { immediate: true });
+      return sendJson(res, 200, { updated: true, id: feeHeadId });
+    } catch (err) {
+      return sendJson(res, err.statusCode || 500, { error: err.message || 'Failed to update fee head.' });
+    }
+  }
+
+  // DELETE /api/setup/fee-heads/:id — Delete Fee Head
+  if (req.method === 'DELETE' && feeHeadMatch) {
+    if (!requireAuth(req, res, ctx)) return true;
+    if (!requirePermission(res, session.user, 'academic', 'edit')) return true;
+
+    const schoolId = session.schoolId;
+    const feeHeadId = feeHeadMatch[1];
+
+    try {
+      runInTransaction(db, () => {
+        const existing = db.prepare('SELECT * FROM fee_heads WHERE id = ? AND school_id = ?').get(feeHeadId, schoolId);
+        if (!existing) throw Object.assign(new Error('Fee head not found.'), { statusCode: 404 });
+        db.prepare('DELETE FROM class_fees WHERE school_id = ? AND fee_head_id = ?').run(schoolId, feeHeadId);
+        db.prepare('DELETE FROM fee_heads WHERE id = ? AND school_id = ?').run(feeHeadId, schoolId);
+        recordAuditLog(db, req, session.user, 'FEE_HEAD_DELETED', `${existing.name} (${existing.code})`, 'Removed fee head', schoolId);
+      }, { immediate: true });
+      return sendJson(res, 200, { deleted: true, id: feeHeadId });
+    } catch (err) {
+      return sendJson(res, err.statusCode || 500, { error: err.message || 'Failed to delete fee head.' });
+    }
+  }
+
+  // PUT /api/setup/fee-heads/:id/classes — Map a fee head across multiple classes
+  const fhClsMatch = pathname.match(/^\/api\/setup\/fee-heads\/([a-zA-Z0-9_-]+)\/classes$/);
+  if (req.method === 'PUT' && fhClsMatch) {
+    if (!requireAuth(req, res, ctx)) return true;
+    if (!requirePermission(res, session.user, 'academic', 'edit')) return true;
+
+    const schoolId = session.schoolId;
+    const feeHeadId = fhClsMatch[1];
+    const body = await readJsonBody(req);
+    const items = Array.isArray(body.classes) ? body.classes : [];
+
+    try {
+      const count = runInTransaction(db, () => {
+        const fh = db.prepare('SELECT * FROM fee_heads WHERE id = ? AND school_id = ?').get(feeHeadId, schoolId);
+        if (!fh) throw Object.assign(new Error('Fee head not found.'), { statusCode: 404 });
+
+        const checkCls = db.prepare('SELECT id FROM classes WHERE school_id = ? AND id = ?');
+        const prevRows = db.prepare('SELECT * FROM class_fees WHERE school_id = ? AND fee_head_id = ?').all(schoolId, feeHeadId);
+        const prevMap = new Map(prevRows.map((r) => [r.class_id, r]));
+        const nowIso = new Date().toISOString();
+
+        db.prepare('DELETE FROM class_fees WHERE school_id = ? AND fee_head_id = ?').run(schoolId, feeHeadId);
+        const ins = db.prepare(`
+          INSERT INTO class_fees (school_id, class_id, fee_head_id, amount, frequency, admission_only, due_date, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `);
+
+        const seen = new Set();
+        for (const it of items) {
+          const classId = sanitizeText(typeof it === 'string' ? it : it.classId, 40);
+          if (!classId || seen.has(classId) || !checkCls.get(schoolId, classId)) continue;
+          const prev = prevMap.get(classId);
+          const amount = typeof it === 'object' && it.amount !== undefined
+            ? Math.max(0, Math.round(Number(it.amount) || 0))
+            : (prev ? prev.amount : fh.default_amount);
+          const frequency = typeof it === 'object' && VALID_FEE_FREQUENCIES.includes(it.frequency)
+            ? it.frequency
+            : (prev ? prev.frequency : fh.frequency);
+          const admissionOnly = typeof it === 'object' && it.admissionOnly !== undefined
+            ? (it.admissionOnly ? 1 : 0)
+            : (prev ? prev.admission_only : fh.admission_only);
+          const dueDate = typeof it === 'object' && it.dueDate !== undefined
+            ? sanitizeText(it.dueDate, 20)
+            : (prev ? prev.due_date : (fh.due_day || '10'));
+          ins.run(schoolId, classId, feeHeadId, amount, frequency, admissionOnly, dueDate || '10', nowIso);
+          seen.add(classId);
+        }
+        recordAuditLog(db, req, session.user, 'FEE_HEAD_CLASSES_MAPPED', `${fh.name} (${fh.code})`, `Mapped to ${seen.size} class(es)`, schoolId);
+        return seen.size;
+      }, { immediate: true });
+      return sendJson(res, 200, { saved: true, feeHeadId, classCount: count });
+    } catch (err) {
+      return sendJson(res, err.statusCode || 500, { error: err.message || 'Failed to map fee head to classes.' });
+    }
+  }
+
+  // PUT /api/setup/classes/:id/fees — Save class-wise fee structure (+ optional sync to students)
+  const classFeesMatch = pathname.match(/^\/api\/setup\/classes\/([a-zA-Z0-9_-]+)\/fees$/);
+  if (req.method === 'PUT' && classFeesMatch) {
+    if (!requireAuth(req, res, ctx)) return true;
+    if (!requirePermission(res, session.user, 'academic', 'edit')) return true;
+
+    const schoolId = session.schoolId;
+    const classId = classFeesMatch[1];
+    const ay = session.academicYear || getActiveAcademicYear(db, schoolId);
+    const body = await readJsonBody(req);
+    const items = Array.isArray(body.fees) ? body.fees : [];
+    const syncStudents = Boolean(body.syncStudents);
+
+    try {
+      const result = runInTransaction(db, () => {
+        const cls = db.prepare('SELECT id, display_name FROM classes WHERE id = ? AND school_id = ?').get(classId, schoolId);
+        if (!cls) throw Object.assign(new Error('Class not found.'), { statusCode: 404 });
+
+        const checkFh = db.prepare('SELECT id, frequency, default_amount, admission_only, due_day FROM fee_heads WHERE school_id = ? AND id = ?');
+        const nowIso = new Date().toISOString();
+
+        db.prepare('DELETE FROM class_fees WHERE school_id = ? AND class_id = ?').run(schoolId, classId);
+        const ins = db.prepare(`
+          INSERT INTO class_fees (school_id, class_id, fee_head_id, amount, frequency, admission_only, due_date, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `);
+
+        const seen = new Set();
+        for (const it of items) {
+          const feeHeadId = sanitizeText(it.feeHeadId, 40);
+          if (!feeHeadId || seen.has(feeHeadId)) continue;
+          const fh = checkFh.get(schoolId, feeHeadId);
+          if (!fh) continue;
+          const amount = Math.max(0, Math.round(Number(it.amount) || 0));
+          const frequency = VALID_FEE_FREQUENCIES.includes(it.frequency) ? it.frequency : fh.frequency;
+          const admissionOnly = it.admissionOnly !== undefined ? (it.admissionOnly ? 1 : 0) : fh.admission_only;
+          const dueDate = sanitizeText(it.dueDate || fh.due_day || '10', 20) || '10';
+          ins.run(schoolId, classId, feeHeadId, amount, frequency, admissionOnly, dueDate, nowIso);
+          seen.add(feeHeadId);
+        }
+
+        let syncStats = null;
+        if (syncStudents) {
+          syncStats = syncClassFeesToStudentsTx(schoolId, classId, ay);
+        }
+        recordAuditLog(db, req, session.user, 'CLASS_FEES_UPDATED', cls.display_name, `Saved ${seen.size} fee head(s)${syncStats ? ` · synced ${syncStats.added} added, ${syncStats.updated} updated` : ''}`, schoolId);
+        return { feeCount: seen.size, syncStats };
+      }, { immediate: true });
+      return sendJson(res, 200, { saved: true, classId, ...result });
+    } catch (err) {
+      return sendJson(res, err.statusCode || 500, { error: err.message || 'Failed to save class fees.' });
+    }
+  }
+
+  // POST /api/setup/classes/:id/sync-fees-to-students — Apply class fee structure to existing students
+  const syncFeesMatch = pathname.match(/^\/api\/setup\/classes\/([a-zA-Z0-9_-]+)\/sync-fees-to-students$/);
+  if (req.method === 'POST' && syncFeesMatch) {
+    if (!requireAuth(req, res, ctx)) return true;
+    if (!requirePermission(res, session.user, 'academic', 'edit')) return true;
+
+    const schoolId = session.schoolId;
+    const classId = syncFeesMatch[1];
+    const ay = session.academicYear || getActiveAcademicYear(db, schoolId);
+
+    try {
+      const stats = runInTransaction(db, () => {
+        const cls = db.prepare('SELECT id, display_name FROM classes WHERE id = ? AND school_id = ?').get(classId, schoolId);
+        if (!cls) throw Object.assign(new Error('Class not found.'), { statusCode: 404 });
+        const cnt = db.prepare('SELECT COUNT(*) AS c FROM class_fees WHERE school_id = ? AND class_id = ?').get(schoolId, classId).c;
+        if (cnt === 0) throw Object.assign(new Error(`Configure fees for ${cls.display_name} first.`), { statusCode: 400 });
+        const s = syncClassFeesToStudentsTx(schoolId, classId, ay);
+        recordAuditLog(db, req, session.user, 'CLASS_FEES_SYNCED', cls.display_name, `${s.studentCount} students (${s.added} added, ${s.updated} updated)`, schoolId);
+        return s;
+      }, { immediate: true });
+      return sendJson(res, 200, { synced: true, classId, ...stats });
+    } catch (err) {
+      return sendJson(res, err.statusCode || 500, { error: err.message || 'Failed to sync fees to students.' });
+    }
+  }
+
+  // POST /api/setup/fee-templates — Create Fee Template
+  if (req.method === 'POST' && pathname === '/api/setup/fee-templates') {
+    if (!requireAuth(req, res, ctx)) return true;
+    if (!requirePermission(res, session.user, 'academic', 'edit')) return true;
+
+    const schoolId = session.schoolId;
+    const body = await readJsonBody(req);
+    const name = sanitizeText(body.name, 80);
+    const description = sanitizeText(body.description || '', 160);
+    const validHeads = new Map(db.prepare('SELECT * FROM fee_heads WHERE school_id = ?').all(schoolId).map((h) => [h.id, h]));
+    const seen = new Set();
+    const items = [];
+    for (const raw of (Array.isArray(body.items) ? body.items : [])) {
+      const fid = sanitizeText(raw.feeHeadId, 40);
+      if (!fid || seen.has(fid) || !validHeads.has(fid)) continue;
+      const h = validHeads.get(fid);
+      items.push({
+        feeHeadId: fid,
+        amount: Math.max(0, Math.round(Number(raw.amount) || 0)),
+        frequency: VALID_FEE_FREQUENCIES.includes(raw.frequency) ? raw.frequency : h.frequency,
+        admissionOnly: raw.admissionOnly !== undefined ? Boolean(raw.admissionOnly) : Boolean(h.admission_only),
+        dueDate: sanitizeText(raw.dueDate || h.due_day || '10', 20) || '10'
+      });
+      seen.add(fid);
+    }
+
+    if (!name) return sendJson(res, 400, { error: 'Fee template name is required.' });
+    if (items.length === 0) return sendJson(res, 400, { error: 'Select at least 1 fee head for the template.' });
+
+    const id = 'ftpl_' + generateRandomHex(6);
+    const nowIso = new Date().toISOString();
+    db.prepare(`
+      INSERT INTO fee_templates (id, school_id, name, description, items_json, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(id, schoolId, name, description, JSON.stringify(items), nowIso, nowIso);
+    recordAuditLog(db, req, session.user, 'FEE_TEMPLATE_CREATED', name, `${items.length} fee head(s)`, schoolId);
+    return sendJson(res, 201, { id, name, itemCount: items.length });
+  }
+
+  // PUT /api/setup/fee-templates/:id — Update Fee Template
+  const feeTplMatch = pathname.match(/^\/api\/setup\/fee-templates\/([a-zA-Z0-9_-]+)$/);
+  if (req.method === 'PUT' && feeTplMatch) {
+    if (!requireAuth(req, res, ctx)) return true;
+    if (!requirePermission(res, session.user, 'academic', 'edit')) return true;
+
+    const schoolId = session.schoolId;
+    const existing = db.prepare('SELECT id FROM fee_templates WHERE id = ? AND school_id = ?').get(feeTplMatch[1], schoolId);
+    if (!existing) return sendJson(res, 404, { error: 'Fee template not found.' });
+
+    const body = await readJsonBody(req);
+    const name = sanitizeText(body.name, 80);
+    const description = sanitizeText(body.description || '', 160);
+    const validHeads = new Map(db.prepare('SELECT * FROM fee_heads WHERE school_id = ?').all(schoolId).map((h) => [h.id, h]));
+    const seen = new Set();
+    const items = [];
+    for (const raw of (Array.isArray(body.items) ? body.items : [])) {
+      const fid = sanitizeText(raw.feeHeadId, 40);
+      if (!fid || seen.has(fid) || !validHeads.has(fid)) continue;
+      const h = validHeads.get(fid);
+      items.push({
+        feeHeadId: fid,
+        amount: Math.max(0, Math.round(Number(raw.amount) || 0)),
+        frequency: VALID_FEE_FREQUENCIES.includes(raw.frequency) ? raw.frequency : h.frequency,
+        admissionOnly: raw.admissionOnly !== undefined ? Boolean(raw.admissionOnly) : Boolean(h.admission_only),
+        dueDate: sanitizeText(raw.dueDate || h.due_day || '10', 20) || '10'
+      });
+      seen.add(fid);
+    }
+
+    if (!name) return sendJson(res, 400, { error: 'Fee template name is required.' });
+    if (items.length === 0) return sendJson(res, 400, { error: 'Select at least 1 fee head.' });
+
+    db.prepare('UPDATE fee_templates SET name = ?, description = ?, items_json = ?, updated_at = ? WHERE id = ? AND school_id = ?')
+      .run(name, description, JSON.stringify(items), new Date().toISOString(), feeTplMatch[1], schoolId);
+    recordAuditLog(db, req, session.user, 'FEE_TEMPLATE_UPDATED', name, `${items.length} fee head(s)`, schoolId);
+    return sendJson(res, 200, { id: feeTplMatch[1], name, itemCount: items.length });
+  }
+
+  // DELETE /api/setup/fee-templates/:id — Delete Fee Template
+  if (req.method === 'DELETE' && feeTplMatch) {
+    if (!requireAuth(req, res, ctx)) return true;
+    if (!requirePermission(res, session.user, 'academic', 'edit')) return true;
+    const schoolId = session.schoolId;
+    db.prepare('DELETE FROM fee_templates WHERE id = ? AND school_id = ?').run(feeTplMatch[1], schoolId);
+    return sendJson(res, 200, { deleted: true, id: feeTplMatch[1] });
+  }
+
+  // POST /api/setup/classes/:id/apply-fee-template — 1-click apply fee template to a class
+  const applyFeeTplMatch = pathname.match(/^\/api\/setup\/classes\/([a-zA-Z0-9_-]+)\/apply-fee-template$/);
+  if (req.method === 'POST' && applyFeeTplMatch) {
+    if (!requireAuth(req, res, ctx)) return true;
+    if (!requirePermission(res, session.user, 'academic', 'edit')) return true;
+
+    const schoolId = session.schoolId;
+    const classId = applyFeeTplMatch[1];
+    const ay = session.academicYear || getActiveAcademicYear(db, schoolId);
+    const body = await readJsonBody(req);
+    const templateId = sanitizeText(body.templateId, 40);
+    const replaceExisting = body.replaceExisting !== false;
+    const syncStudents = Boolean(body.syncStudents);
+
+    const cls = db.prepare('SELECT id, display_name FROM classes WHERE id = ? AND school_id = ?').get(classId, schoolId);
+    if (!cls) return sendJson(res, 404, { error: 'Class not found.' });
+    const tpl = db.prepare('SELECT * FROM fee_templates WHERE id = ? AND school_id = ?').get(templateId, schoolId);
+    if (!tpl) return sendJson(res, 404, { error: 'Fee template not found.' });
+
+    const validHeads = new Map(db.prepare('SELECT * FROM fee_heads WHERE school_id = ?').all(schoolId).map((h) => [h.id, h]));
+    const items = safeJsonParse(tpl.items_json, []).filter((it) => it && validHeads.has(it.feeHeadId));
+    if (items.length === 0) return sendJson(res, 400, { error: 'Template has no valid fee heads.' });
+
+    let syncStats = null;
+    runInTransaction(db, () => {
+      if (replaceExisting) {
+        db.prepare('DELETE FROM class_fees WHERE school_id = ? AND class_id = ?').run(schoolId, classId);
+      }
+      const ins = db.prepare(`
+        INSERT OR REPLACE INTO class_fees (school_id, class_id, fee_head_id, amount, frequency, admission_only, due_date, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      const nowIso = new Date().toISOString();
+      for (const it of items) {
+        const h = validHeads.get(it.feeHeadId);
+        ins.run(
+          schoolId,
+          classId,
+          it.feeHeadId,
+          Math.max(0, Math.round(Number(it.amount) || 0)),
+          VALID_FEE_FREQUENCIES.includes(it.frequency) ? it.frequency : h.frequency,
+          it.admissionOnly ? 1 : 0,
+          sanitizeText(it.dueDate || h.due_day || '10', 20) || '10',
+          nowIso
+        );
+      }
+      if (syncStudents) {
+        syncStats = syncClassFeesToStudentsTx(schoolId, classId, ay);
+      }
+      recordAuditLog(db, req, session.user, 'FEE_TEMPLATE_APPLIED', cls.display_name, `Applied fee template "${tpl.name}" (${items.length} heads)`, schoolId);
+    }, { immediate: true });
+
+    return sendJson(res, 200, { applied: true, classId, templateName: tpl.name, feeCount: items.length, syncStats });
   }
 
   return false;

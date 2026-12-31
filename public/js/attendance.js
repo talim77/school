@@ -3,291 +3,329 @@
 
   var App = window.VidyaApp;
   var S = window.VidyaSecurity;
-  var ODB = window.VidyaOfflineDB;
 
-  var STATUS_OPTIONS = ['Present', 'Absent', 'Late', 'Half-Day'];
-  var accessibleClasses = [];
-  var currentWorkspace = null;
-  var roster = [];
+  var weekData = null;
+  var anchorDate = ''; // DD/MM/YYYY
+  var activeDate = ''; // DD/MM/YYYY
+  var selectedClassId = '';
 
-  function isoToday() {
-    var d = new Date();
-    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  var STATUSES = [
+    { key: 'Present', label: 'P', title: 'Present (Default)' },
+    { key: 'Absent', label: 'A', title: 'Absent' },
+    { key: 'Late', label: 'L', title: 'Late' },
+    { key: 'Half-Day', label: 'H', title: 'Half-Day' },
+    { key: 'Leave', label: 'Lv', title: 'Leave' }
+  ];
+
+  function parseDMY(dmy) {
+    var m = String(dmy || '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    if (!m) return null;
+    return new Date(Date.UTC(Number(m[3]), Number(m[2]) - 1, Number(m[1])));
   }
 
-  function isoToDDMMYYYY(iso) {
-    var m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
-    if (!m) return S.formatDateDDMMYYYY(new Date());
-    return m[3] + '/' + m[2] + '/' + m[1];
+  function formatDMY(dt) {
+    var dd = String(dt.getUTCDate()).padStart(2, '0');
+    var mm = String(dt.getUTCMonth() + 1).padStart(2, '0');
+    var yyyy = dt.getUTCFullYear();
+    return dd + '/' + mm + '/' + yyyy;
   }
 
-  function getPillClass(opt, active) {
-    if (!active) {
-      return 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-surface-container-low dark:bg-slate-800 text-on-surface-variant dark:text-slate-300 border border-outline-variant/40 dark:border-slate-700 hover:bg-surface-container';
+  function shiftAnchorDays(daysDelta) {
+    var base = parseDMY(anchorDate || (weekData && weekData.today)) || new Date();
+    base.setUTCDate(base.getUTCDate() + daysDelta);
+    anchorDate = formatDMY(base);
+    loadWeek();
+  }
+
+  function shortCodeForStatus(st) {
+    if (st === 'Absent') return 'A';
+    if (st === 'Late') return 'L';
+    if (st === 'Half-Day') return 'H';
+    if (st === 'Leave') return 'Lv';
+    if (st === 'Present') return 'P';
+    return '';
+  }
+
+  function badgeClassForStatus(st) {
+    if (st === 'Absent') return 'att-code-absent';
+    if (st === 'Late') return 'att-code-late';
+    if (st === 'Half-Day') return 'att-code-half';
+    if (st === 'Leave') return 'att-code-leave';
+    return 'att-code-present';
+  }
+
+  function setAutoSaveStatus(text, tone) {
+    var pill = document.getElementById('attAutoSavePill');
+    if (!pill) return;
+    pill.textContent = text;
+    if (tone === 'saving') {
+      pill.className = 'px-3 py-1 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-900 dark:bg-amber-900/50 dark:text-amber-200 shrink-0';
+    } else if (tone === 'error') {
+      pill.className = 'px-3 py-1 rounded-full text-[11px] font-semibold bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-200 shrink-0';
+    } else {
+      pill.className = 'px-3 py-1 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200 shrink-0';
     }
-    if (opt === 'Present') return 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white border border-emerald-600 shadow-sm';
-    if (opt === 'Absent') return 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 text-white border border-rose-600 shadow-sm';
-    if (opt === 'Late') return 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-600 text-white border border-amber-600 shadow-sm';
-    return 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-primary text-white border border-primary shadow-sm';
   }
 
-  function updateSummaryCounts() {
-    var total = roster.length;
-    var present = 0;
-    var absent = 0;
-    var late = 0;
-    var unmarked = 0;
-
-    roster.forEach(function (s) {
-      if (s.status === 'Present' || s.status === 'Half-Day') present += 1;
-      else if (s.status === 'Absent') absent += 1;
-      else if (s.status === 'Late') late += 1;
-      else unmarked += 1;
+  function updateKPIs() {
+    var p = 0, a = 0, l = 0, lv = 0;
+    var roster = (weekData && weekData.roster) || [];
+    roster.forEach(function (stu) {
+      var cell = stu.cells && stu.cells[activeDate];
+      if (!cell || cell.isFuture) return;
+      if (cell.status === 'Present') p += 1;
+      else if (cell.status === 'Absent') a += 1;
+      else if (cell.status === 'Late' || cell.status === 'Half-Day') l += 1;
+      else if (cell.status === 'Leave') lv += 1;
+      else p += 1;
     });
-
-    document.getElementById('countTotal').textContent = String(total);
-    document.getElementById('countPresent').textContent = String(present);
-    document.getElementById('countAbsent').textContent = String(absent);
-    document.getElementById('countLate').textContent = String(late);
-    document.getElementById('countUnmarked').textContent = String(unmarked);
+    document.getElementById('attKpiPresent').textContent = String(p);
+    document.getElementById('attKpiAbsent').textContent = String(a);
+    document.getElementById('attKpiLate').textContent = String(l);
+    document.getElementById('attKpiLeave').textContent = String(lv);
   }
 
-  function renderTable() {
+  async function autoSaveCell(stu, dateStr) {
+    if (!selectedClassId || !stu || !stu.cells[dateStr]) return;
+    var cell = stu.cells[dateStr];
+    setAutoSaveStatus('Saving ' + stu.name + '...', 'saving');
+    try {
+      await App.api('/api/attendance/save', {
+        method: 'POST',
+        body: {
+          classId: selectedClassId,
+          date: dateStr,
+          entries: [{ studentId: stu.studentId, status: cell.status, remark: cell.remark || '' }]
+        }
+      });
+      cell.isDefault = false;
+      setAutoSaveStatus('Auto-saved · ' + stu.name + ' (' + cell.status + ')', 'ok');
+    } catch (err) {
+      setAutoSaveStatus('Save failed — retry', 'error');
+      App.showToast(err.message || 'Could not auto-save.', true);
+    }
+  }
+
+  function renderSheet() {
+    var thead = document.getElementById('attendanceHead');
     var tbody = document.getElementById('attendanceTableBody');
-    var q = (document.getElementById('studentSearch').value || '').trim().toLowerCase();
-    var editable = currentWorkspace?.lock?.editable || App.state.user.role === 'admin';
+    S.clearNode(thead);
     S.clearNode(tbody);
+    if (!weekData) return;
 
-    var filtered = roster.filter(function (s) {
-      return !q || s.name.toLowerCase().includes(q) || s.rollNo.toLowerCase().includes(q) || s.admNo.toLowerCase().includes(q);
+    var days = weekData.days || [];
+    var roster = weekData.roster || [];
+
+    // Header Row (Columns A–I: Roll | Student | Mon..Sat | Remark)
+    var hTr = S.el('tr', 'bg-surface-container-low dark:bg-slate-950 border-b border-outline-variant/40 dark:border-slate-800 text-[11px] font-bold uppercase tracking-wider text-on-surface-variant dark:text-slate-400');
+
+    var thRoll = S.el('th', 'py-3 pl-4 pr-2 att-col-roll', 'Roll');
+    hTr.appendChild(thRoll);
+    var thName = S.el('th', 'py-3 px-3 att-col-name', 'Student');
+    hTr.appendChild(thName);
+
+    days.forEach(function (d) {
+      var isEditableToday = Boolean(d.isToday);
+      var th = S.el('th', 'py-2 px-2 text-center border-l border-outline-variant/25 dark:border-slate-800 ' + (isEditableToday ? 'att-col-active-head' : (d.isFuture ? 'att-col-future' : '')));
+      var hdr = S.el('div', 'py-1 px-1.5 font-bold text-[11px] leading-tight ' + (d.isFuture ? 'opacity-50' : ''));
+      hdr.appendChild(S.el('div', '', d.label));
+      if (isEditableToday) {
+        hdr.appendChild(S.el('div', 'text-[9px] font-semibold mt-0.5 text-primary dark:text-primary-fixed', 'TODAY · ACTIVE'));
+      } else if (!d.isFuture) {
+        hdr.appendChild(S.el('div', 'text-[9px] font-medium mt-0.5 opacity-60', 'LOCKED'));
+      }
+      th.appendChild(hdr);
+      hTr.appendChild(th);
     });
 
-    if (filtered.length === 0) {
-      var emptyTr = document.createElement('tr');
-      var emptyTd = S.el('td', 'p-6 text-center text-xs text-on-surface-variant dark:text-slate-400', 'No students match this class or filter.');
-      emptyTd.colSpan = 4;
-      emptyTr.appendChild(emptyTd);
-      tbody.appendChild(emptyTr);
-      updateSummaryCounts();
+    hTr.appendChild(S.el('th', 'py-3 pl-3 pr-4 border-l border-outline-variant/25 dark:border-slate-800 att-col-remark', 'Remark'));
+    thead.appendChild(hTr);
+
+    var hasTodayInWeek = Boolean(activeDate);
+    var markAllBtn = document.getElementById('markAllPresentBtn');
+    var saveBtn = document.getElementById('saveAttendanceBtn');
+    if (markAllBtn) markAllBtn.disabled = !hasTodayInWeek;
+    if (saveBtn) saveBtn.disabled = !hasTodayInWeek;
+
+    // Hint text
+    var activeDayObj = days.find(function (d) { return d.isToday; });
+    var hintEl = document.getElementById('attActiveDayHint');
+    if (hintEl) {
+      hintEl.textContent = activeDayObj
+        ? ('Editing ' + activeDayObj.label + ' (Today) — changes auto-save immediately.')
+        : 'Viewing a past/future week — all days are locked (click "Today" to mark today\'s attendance).';
+    }
+
+    if (roster.length === 0) {
+      var trE = S.el('tr', '');
+      var tdE = S.el('td', 'p-6 text-center text-xs text-on-surface-variant dark:text-slate-400', 'No active students found for this class.');
+      tdE.colSpan = 9;
+      trE.appendChild(tdE);
+      tbody.appendChild(trE);
+      updateKPIs();
       return;
     }
 
-    filtered.forEach(function (stu) {
-      var tr = S.el('tr', 'hover:bg-surface-container-low/60 dark:hover:bg-slate-800/40 transition-colors');
-      tr.appendChild(S.el('td', 'py-3.5 px-4 font-mono text-xs font-semibold text-on-surface-variant dark:text-slate-400', stu.rollNo));
+    roster.forEach(function (stu) {
+      var tr = S.el('tr', 'hover:bg-surface-container-low/40 dark:hover:bg-slate-800/25');
 
-      var th = S.el('th', 'py-3.5 px-4 font-normal');
-      th.scope = 'row';
-      var nameWrap = S.el('div', 'flex items-center gap-3');
-      var parts = stu.name.trim().split(/\s+/);
-      var initials = ((parts[0]?.[0] || '') + (parts[1]?.[0] || '')).toUpperCase() || 'ST';
-      nameWrap.appendChild(S.el('div', 'w-9 h-9 rounded-full bg-secondary-container text-on-secondary-container text-xs font-bold flex items-center justify-center shrink-0', initials));
-      var txt = S.el('div');
-      txt.appendChild(S.el('p', 'font-semibold text-on-surface dark:text-white', stu.name));
-      if (stu.status === 'Unmarked') {
-        txt.appendChild(S.el('span', 'text-[11px] font-medium text-rose-600 dark:text-rose-400', 'Pending mark'));
-      }
-      nameWrap.appendChild(txt);
-      th.appendChild(nameWrap);
-      tr.appendChild(th);
+      tr.appendChild(S.el('td', 'py-2.5 pl-4 pr-2 font-mono text-xs text-on-surface-variant dark:text-slate-400', stu.rollNo || '—'));
 
-      var tdStatus = S.el('td', 'py-3.5 px-4');
-      var pillGroup = S.el('div', 'inline-flex flex-wrap items-center gap-1.5');
-      pillGroup.setAttribute('role', 'group');
-      pillGroup.setAttribute('aria-label', 'Attendance status for ' + stu.name);
-      STATUS_OPTIONS.forEach(function (opt) {
-        var btn = S.el('button', getPillClass(opt, stu.status === opt), opt);
-        btn.type = 'button';
-        btn.disabled = !editable;
-        btn.setAttribute('aria-pressed', String(stu.status === opt));
-        btn.addEventListener('click', function () {
-          stu.status = opt;
-          renderTable();
-        });
-        pillGroup.appendChild(btn);
+      var tdName = S.el('td', 'py-2.5 px-3 whitespace-nowrap');
+      tdName.appendChild(S.el('div', 'font-semibold text-on-surface dark:text-white text-xs', stu.name));
+      tr.appendChild(tdName);
+
+      days.forEach(function (d) {
+        var cell = stu.cells[d.date] || { status: d.isFuture ? '' : 'Present', remark: '', isDefault: true, isFuture: d.isFuture };
+        var isEditableToday = Boolean(d.isToday);
+        var td = S.el('td', 'py-2 px-1.5 text-center border-l border-outline-variant/20 dark:border-slate-800 ' + (isEditableToday ? 'att-col-active-cell' : (d.isFuture ? 'att-col-future' : '')));
+
+        if (d.isFuture) {
+          td.appendChild(S.el('span', 'text-[11px] opacity-35', '—'));
+        } else if (isEditableToday) {
+          // Active TODAY column ONLY: Show ALL inline options (P A L H Lv)
+          var grp = S.el('div', 'att-inline-group');
+          STATUSES.forEach(function (opt) {
+            var selected = cell.status === opt.key;
+            var b = S.el('button', 'att-opt-btn ' + (selected ? ('active ' + badgeClassForStatus(opt.key)) : ''), opt.label);
+            b.type = 'button';
+            b.title = opt.title;
+            b.setAttribute('aria-pressed', String(selected));
+            b.addEventListener('click', function () {
+              if (cell.status === opt.key && !cell.isDefault) return;
+              cell.status = opt.key;
+              renderSheet();
+              autoSaveCell(stu, d.date);
+            });
+            grp.appendChild(b);
+          });
+          td.appendChild(grp);
+        } else {
+          // Previous days: strictly VIEW-ONLY static chip (non-editable!)
+          var pill = S.el('span', 'inline-flex items-center justify-center att-day-chip ' + badgeClassForStatus(cell.status), shortCodeForStatus(cell.status));
+          pill.title = d.label + ': ' + cell.status + (cell.isDefault ? ' (Default)' : ' (Saved)') + ' — Locked';
+          td.appendChild(pill);
+        }
+
+        tr.appendChild(td);
       });
-      tdStatus.appendChild(pillGroup);
-      tr.appendChild(tdStatus);
 
-      var tdRemark = S.el('td', 'py-3.5 px-4');
-      var input = document.createElement('input');
-      input.type = 'text';
-      input.value = stu.remark || '';
-      input.disabled = !editable;
-      input.maxLength = 140;
-      input.placeholder = 'Add remark...';
-      input.setAttribute('aria-label', 'Remark for ' + stu.name);
-      input.className = 'w-full px-3 py-1.5 text-xs rounded-lg bg-surface-container-low dark:bg-slate-950 border border-outline-variant/40 dark:border-slate-700 text-on-surface dark:text-white';
-      input.addEventListener('input', function () {
-        stu.remark = input.value;
+      // Column I: Remark for Today ONLY (disabled when viewing a past/future week)
+      var tdRem = S.el('td', 'py-2 pl-3 pr-4 border-l border-outline-variant/20 dark:border-slate-800');
+      var activeCell = activeDate ? (stu.cells[activeDate] || { status: 'Present', remark: '' }) : { status: '', remark: '' };
+      var remIn = document.createElement('input');
+      remIn.type = 'text';
+      remIn.maxLength = 120;
+      remIn.disabled = !hasTodayInWeek;
+      remIn.value = activeCell.remark || '';
+      remIn.placeholder = hasTodayInWeek ? 'Remark...' : 'Locked';
+      remIn.className = 'w-full min-w-[130px] rounded-md border border-outline-variant/45 dark:border-slate-700 bg-surface-container-low dark:bg-slate-950 px-2 py-1 text-xs disabled:opacity-50';
+      var lastRem = activeCell.remark || '';
+      remIn.addEventListener('input', function () { activeCell.remark = remIn.value; });
+      remIn.addEventListener('change', function () {
+        if (hasTodayInWeek && remIn.value !== lastRem) {
+          lastRem = remIn.value;
+          autoSaveCell(stu, activeDate);
+        }
       });
-      tdRemark.appendChild(input);
-      tr.appendChild(tdRemark);
+      tdRem.appendChild(remIn);
+      tr.appendChild(tdRem);
 
       tbody.appendChild(tr);
     });
 
-    updateSummaryCounts();
+    updateKPIs();
   }
 
-  function applyWorkspace(data) {
-    accessibleClasses = data.accessibleClasses || [];
-    currentWorkspace = data.workspace;
+  async function loadWeek() {
+    try {
+      var url = '/api/attendance/week' +
+        '?date=' + encodeURIComponent(anchorDate || '') +
+        (selectedClassId ? '&classId=' + encodeURIComponent(selectedClassId) : '');
+      var res = await App.api(url);
+      weekData = res;
+      selectedClassId = res.selectedClass ? res.selectedClass.id : '';
+      activeDate = res.activeDate || '';
+      anchorDate = anchorDate || res.today;
 
-    var selectEl = document.getElementById('classSelect');
-    S.clearNode(selectEl);
-    accessibleClasses.forEach(function (c) {
-      var opt = S.el('option', '', c.displayName + (c.isClassTeacher ? ' · Class Teacher' : ' · Assigned'));
-      opt.value = c.id;
-      if (currentWorkspace && currentWorkspace.classInfo.id === c.id) opt.selected = true;
-      selectEl.appendChild(opt);
+      var sel = document.getElementById('attClassSelect');
+      S.clearNode(sel);
+      (res.classes || []).forEach(function (c) {
+        var opt = S.el('option', '', c.display_name + (c.isClassTeacher ? ' (Class Teacher)' : ''));
+        opt.value = c.id;
+        if (c.id === selectedClassId) opt.selected = true;
+        sel.appendChild(opt);
+      });
+      sel.disabled = (res.classes || []).length <= 1;
+
+      var wLbl = document.getElementById('weekRangeLabel');
+      if (wLbl && res.weekStartLabel && res.weekEndLabel) {
+        wLbl.textContent = res.weekStartLabel + ' – ' + res.weekEndLabel;
+      }
+
+      setAutoSaveStatus('Default: All Present', 'ok');
+      renderSheet();
+    } catch (err) {
+      App.showToast(err.message || 'Could not load weekly attendance.', true);
+    }
+  }
+
+  async function saveActiveDayAll() {
+    if (!weekData || !selectedClassId || !activeDate) return;
+    var entries = (weekData.roster || []).map(function (stu) {
+      var c = stu.cells[activeDate] || { status: 'Present', remark: '' };
+      return { studentId: stu.studentId, status: c.status || 'Present', remark: c.remark || '' };
     });
+    if (entries.length === 0) return;
 
-    if (!currentWorkspace) {
-      roster = [];
-      document.getElementById('lockStatusBadge').textContent = 'No classes assigned to this Teacher yet';
-      document.getElementById('markAllPresentBtn').disabled = true;
-      document.getElementById('saveSyncBtn').disabled = true;
-      renderTable();
-      return;
-    }
-
-    roster = (currentWorkspace.roster || []).map(function (r) { return Object.assign({}, r); });
-    document.getElementById('sidebarClassName').textContent = currentWorkspace.classInfo.displayName;
-    document.getElementById('sidebarFooterInfo').textContent = currentWorkspace.classInfo.room || 'Assigned Class';
-
-    var lockBadge = document.getElementById('lockStatusBadge');
-    var editable = currentWorkspace.lock.editable || App.state.user.role === 'admin';
-    lockBadge.textContent = currentWorkspace.lock.reason;
-    lockBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium ' + (
-      editable
-        ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200'
-        : 'bg-rose-50 text-rose-800 dark:bg-rose-950/60 dark:text-rose-200'
-    );
-
-    document.getElementById('markAllPresentBtn').disabled = !editable;
-    document.getElementById('saveSyncBtn').disabled = !editable;
-    renderTable();
-  }
-
-  async function loadWorkspace(classId) {
-    var dateIso = document.getElementById('attendanceDatePicker').value || isoToday();
-    var dateStr = isoToDDMMYYYY(dateIso);
-    var cacheKey = 'att_ws_' + (classId || 'first') + '_' + dateStr;
-
+    var btn = document.getElementById('saveAttendanceBtn');
+    btn.disabled = true;
+    setAutoSaveStatus('Saving ' + activeDate + '...', 'saving');
     try {
-      var query = '?date=' + encodeURIComponent(dateStr) + (classId ? '&classId=' + encodeURIComponent(classId) : '');
-      var data = await App.api('/api/attendance/workspace' + query);
-      await ODB.setCache(cacheKey, data);
-      if (data.workspace && data.workspace.classInfo) {
-        await ODB.setCache('att_ws_' + data.workspace.classInfo.id + '_' + dateStr, data);
-      }
-      applyWorkspace(data);
+      var res = await App.api('/api/attendance/save', {
+        method: 'POST',
+        body: { classId: selectedClassId, date: activeDate, entries: entries }
+      });
+      (weekData.roster || []).forEach(function (stu) {
+        if (stu.cells[activeDate]) stu.cells[activeDate].isDefault = false;
+      });
+      setAutoSaveStatus('Saved ' + res.savedCount + ' student(s) · ' + activeDate, 'ok');
+      App.showToast('Attendance saved for ' + activeDate + '.');
     } catch (err) {
-      var cached = await ODB.getCache(cacheKey);
-      if (cached) {
-        applyWorkspace(cached);
-        App.showToast('Offline mode — loaded cached class roster.');
-      } else {
-        App.showToast(navigator.onLine ? err.message : 'Offline and no cached roster for this class/date.', true);
-      }
-    }
-  }
-
-  async function saveAndSyncAttendance() {
-    if (!currentWorkspace) return;
-    var btn = document.getElementById('saveSyncBtn');
-    if (btn && btn.disabled) return;
-    if (btn) btn.disabled = true;
-    var payload = {
-      classId: currentWorkspace.classInfo.id,
-      date: currentWorkspace.date,
-      deviceId: ODB.getDeviceTag(),
-      entries: roster.map(function (s) {
-        return { studentId: s.studentId, status: s.status, remark: s.remark || '' };
-      })
-    };
-
-    try {
-      var res = await App.api('/api/attendance/save', { method: 'POST', body: payload });
-      applyWorkspace({ accessibleClasses: accessibleClasses, workspace: res.workspace });
-      App.showToast('Attendance saved & synced (' + res.savedCount + ' students).');
-    } catch (err) {
-      if (!navigator.onLine || err.status == null) {
-        await ODB.enqueue('attendance_save', payload);
-        await ODB.setCache('att_ws_' + payload.classId + '_' + payload.date, {
-          accessibleClasses: accessibleClasses,
-          workspace: Object.assign({}, currentWorkspace, { roster: roster })
-        });
-        await App.updateSyncStatusPill();
-        App.showToast('Offline — attendance saved locally & queued for auto-sync.');
-      } else {
-        App.showToast(err.message, true);
-      }
+      setAutoSaveStatus('Save failed', 'error');
+      App.showToast(err.message || 'Could not save attendance.', true);
     } finally {
-      if (btn) btn.disabled = currentWorkspace && currentWorkspace.lock && !currentWorkspace.lock.editable && App.state.user.role !== 'admin';
+      btn.disabled = false;
     }
   }
 
   async function boot() {
-    var state = await App.initProtectedPage('attendance', ['admin', 'teacher']);
-    if (!state) return;
+    var session = await App.initProtectedPage('attendance', ['admin', 'teacher']);
+    if (!session) return;
 
-    var picker = document.getElementById('attendanceDatePicker');
-    picker.value = isoToday();
-
-    document.getElementById('classSelect').addEventListener('change', function (e) {
-      loadWorkspace(e.target.value);
+    document.getElementById('attClassSelect').addEventListener('change', function (e) {
+      selectedClassId = e.target.value;
+      loadWeek();
     });
-    picker.addEventListener('change', function () {
-      loadWorkspace(document.getElementById('classSelect').value);
+    document.getElementById('prevWeekBtn').addEventListener('click', function () { shiftAnchorDays(-7); });
+    document.getElementById('nextWeekBtn').addEventListener('click', function () { shiftAnchorDays(7); });
+    document.getElementById('todayWeekBtn').addEventListener('click', function () {
+      anchorDate = (weekData && weekData.today) || S.formatDateDDMMYYYY(new Date());
+      loadWeek();
     });
-    document.getElementById('studentSearch').addEventListener('input', renderTable);
-
-    document.getElementById('markAllPresentBtn').addEventListener('click', function () {
-      roster.forEach(function (s) { s.status = 'Present'; });
-      renderTable();
-      App.showToast('All ' + roster.length + ' students marked Present. Click Save & Sync.');
+    document.getElementById('markAllPresentBtn').addEventListener('click', async function () {
+      if (!weekData || !activeDate) return;
+      (weekData.roster || []).forEach(function (stu) {
+        if (stu.cells[activeDate] && !stu.cells[activeDate].isFuture) {
+          stu.cells[activeDate].status = 'Present';
+        }
+      });
+      renderSheet();
+      await saveActiveDayAll();
     });
+    document.getElementById('saveAttendanceBtn').addEventListener('click', saveActiveDayAll);
 
-    document.getElementById('saveSyncBtn').addEventListener('click', saveAndSyncAttendance);
-
-    var unlockDialog = document.getElementById('unlockDialog');
-    S.setupDialogLightDismiss(unlockDialog);
-    document.getElementById('requestUnlockBtn').addEventListener('click', function () {
-      if (!currentWorkspace) return;
-      document.getElementById('unlockForm').reset();
-      unlockDialog.showModal();
-    });
-    document.getElementById('closeUnlockBtn').addEventListener('click', function () { unlockDialog.close(); });
-    document.getElementById('cancelUnlockBtn').addEventListener('click', function () { unlockDialog.close(); });
-
-    document.getElementById('unlockForm').addEventListener('submit', async function (e) {
-      e.preventDefault();
-      if (!currentWorkspace) return;
-      try {
-        await App.api('/api/attendance/unlock-request', {
-          method: 'POST',
-          body: {
-            classId: currentWorkspace.classInfo.id,
-            date: currentWorkspace.date,
-            reason: document.getElementById('unlockReason').value
-          }
-        });
-        unlockDialog.close();
-        App.showToast('Unlock request sent to Principal Approval Queue.');
-      } catch (err) {
-        App.showToast(err.message, true);
-      }
-    });
-
-    window.addEventListener('vidyaos:synced', function () {
-      loadWorkspace(document.getElementById('classSelect').value);
-    });
-
-    var params = new URLSearchParams(window.location.search);
-    var initialClassId = params.get('classId') || '';
-    await loadWorkspace(initialClassId || undefined);
+    await loadWeek();
   }
 
   boot();

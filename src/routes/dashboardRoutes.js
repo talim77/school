@@ -297,7 +297,7 @@ async function handleDashboardRoutes(req, res, pathname, ctx) {
           const pendingItems = db.prepare(`
             SELECT * FROM fee_items
             WHERE school_id = ? AND student_id = ? AND academic_year = ? AND status != 'Paid' AND amount > paid_amount
-            ORDER BY CASE WHEN fee_head LIKE '%Annual School Fee%' THEN 0 ELSE 1 END, rowid ASC
+            ORDER BY CASE WHEN fee_head LIKE '%School Monthly Fee%' THEN 0 ELSE 1 END, rowid ASC
           `).all(schoolId, row.target_ref, reqAy);
 
           const totalAvailableDue = pendingItems.reduce((sum, f) => sum + (f.amount - f.paid_amount), 0);

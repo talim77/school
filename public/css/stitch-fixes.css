@@ -1,0 +1,913 @@
+/* ==========================================================================
+   VidyaOS — Stitch Palette Alignment & CSP-Safe Stylesheet
+   Matches Stitch / tailwind.config.js (#3730A3 / #312E81 / #B9B6EE / slate)
+   Fixes:
+     1. Zero inline style="" (100% CSP style-src 'self' compliant)
+     2. All 19 missing Tailwind utility classes from pre-compiled styles.css
+     3. Dark-mode overrides for light Stitch container pills & checkboxes
+     4. Consistent class/fee/matrix badges, icons & modal layouts
+   ========================================================================== */
+
+:root {
+  --vos-primary: #3730a3;
+  --vos-primary-dim: #312e81;
+  --vos-primary-fixed: #b9b6ee;
+  --vos-on-primary-fixed: #1f1d4b;
+  --vos-success: #047857;
+  --vos-success-solid: #059669;
+  --vos-warning: #b45309;
+  --vos-danger: #be123c;
+  --vos-danger-solid: #e11d48;
+  --vos-info: #0369a1;
+  --vos-muted: #64748b;
+}
+
+html.dark {
+  color-scheme: dark;
+  --vos-success: #6ee7b7;
+  --vos-warning: #fcd34d;
+  --vos-danger: #fda4af;
+  --vos-info: #7dd3fc;
+  --vos-muted: #94a3b8;
+}
+
+/* --------------------------------------------------------------------------
+   1. DARK-MODE NATIVE CHECKBOXES (Fixes bright white unchecked squares)
+   -------------------------------------------------------------------------- */
+html.dark input[type="checkbox"],
+html.dark input[type="radio"] {
+  color-scheme: dark;
+  accent-color: #6366f1;
+}
+
+html.dark input[type="checkbox"]:not(:checked),
+html.dark input[type="radio"]:not(:checked) {
+  background-color: #0f172a;
+  border-color: #475569;
+}
+
+html.dark input[type="checkbox"]:checked,
+html.dark input[type="radio"]:checked {
+  background-color: #3730a3;
+  border-color: #6366f1;
+}
+
+html.light input[type="checkbox"],
+html.light input[type="radio"] {
+  accent-color: #3730a3;
+}
+
+/* --------------------------------------------------------------------------
+   2. DARK-MODE OVERRIDES FOR STITCH LIGHT CONTAINER PILLS
+      Fixes students.html ("Continuing"), roles.html ("STAFF", "TEACHER"),
+      marks.html ("AY 2026-27", "Draft", "Pending", avatars)
+   -------------------------------------------------------------------------- */
+html.dark .bg-secondary-container {
+  background-color: rgba(55, 48, 163, 0.35) !important;
+  color: #e0e7ff !important;
+}
+
+html.dark .bg-secondary-container.text-on-secondary-container,
+html.dark .text-on-secondary-container {
+  color: #c7d2fe !important;
+}
+
+html.dark .bg-tertiary-container {
+  background-color: rgba(117, 84, 120, 0.35) !important;
+  color: #f5d0fe !important;
+}
+
+html.dark .bg-tertiary-container.text-on-tertiary-container,
+html.dark .text-on-tertiary-container {
+  color: #f0abfc !important;
+}
+
+html.dark .bg-primary-container {
+  background-color: rgba(55, 48, 163, 0.45) !important;
+  color: #e0e7ff !important;
+}
+
+html.dark .bg-primary-container.text-on-primary-container,
+html.dark .text-on-primary-container {
+  color: #e0e7ff !important;
+}
+
+html.dark .bg-primary-container\/40 {
+  background-color: rgba(55, 48, 163, 0.38) !important;
+}
+
+html.dark .bg-secondary-container\/60 {
+  background-color: rgba(55, 48, 163, 0.28) !important;
+}
+
+html.dark .bg-surface-container-high {
+  background-color: #1e293b !important;
+  color: #cbd5e1 !important;
+}
+
+/* Result page: don't force bright white bg in dark mode if unintended */
+html.dark .vos-keep-white-dark {
+  background-color: #ffffff;
+  color: #0f172a;
+}
+
+/* --------------------------------------------------------------------------
+   3. MISSING TAILWIND COLOR UTILITY CLASSES (Absent from compiled styles.css)
+      Includes 3 classes accidentally removed in local styles.css edit
+   -------------------------------------------------------------------------- */
+.bg-indigo-100 { background-color: #e0e7ff; }
+.bg-primary-container\/25 { background-color: rgba(185, 182, 238, 0.25); }
+html.dark .bg-primary-container\/25 { background-color: rgba(55, 48, 163, 0.25) !important; }
+.border-primary\/30 { border-color: rgba(55, 48, 163, 0.3); }
+.border-primary\/40 { border-color: rgba(55, 48, 163, 0.4); }
+html.dark .border-primary\/40 { border-color: rgba(185, 182, 238, 0.38); }
+.border-rose-300 { border-color: #fda4af; }
+.text-amber-600 { color: #d97706; }
+.text-sky-700 { color: #0369a1; }
+
+.hover\:bg-amber-200:hover { background-color: #fde68a; }
+.hover\:bg-emerald-700:hover { background-color: #047857; }
+.hover\:bg-indigo-50:hover { background-color: #eef2ff; }
+.hover\:bg-indigo-100:hover { background-color: #e0e7ff; }
+.hover\:bg-primary\/5:hover { background-color: rgba(55, 48, 163, 0.06); }
+.hover\:bg-primary\/20:hover { background-color: rgba(55, 48, 163, 0.2); }
+.hover\:bg-rose-100:hover { background-color: #ffe4e6; }
+
+html.dark .dark\:bg-emerald-950\/70 { background-color: rgba(2, 44, 34, 0.72); }
+html.dark .dark\:bg-rose-950\/70 { background-color: rgba(76, 5, 25, 0.72); }
+html.dark .dark\:bg-white { background-color: #ffffff; }
+html.dark .dark\:text-slate-900 { color: #0f172a; }
+html.dark .dark\:text-sky-300 { color: #7dd3fc; }
+html.dark .dark\:hover\:bg-indigo-900\/60:hover { background-color: rgba(49, 46, 129, 0.6); }
+html.dark .dark\:hover\:bg-indigo-950\/40:hover { background-color: rgba(30, 27, 75, 0.45); }
+html.dark .dark\:hover\:bg-rose-900\/50:hover { background-color: rgba(136, 19, 55, 0.5); }
+
+/* --------------------------------------------------------------------------
+   4. ACADEMICS-SETUP.HTML — CSP-Safe Layouts, Badges & Buttons
+   -------------------------------------------------------------------------- */
+.setup-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 0.875rem;
+}
+
+@media (min-width: 1100px) {
+  .setup-kpi-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+.setup-modal-wide {
+  max-width: 740px;
+}
+
+.btn-apply-emerald {
+  background-color: #059669;
+  color: #ffffff;
+  border: 1px solid #047857;
+}
+
+.btn-apply-emerald:hover {
+  background-color: #047857;
+}
+
+.setup-muted-text {
+  color: #64748b;
+}
+
+html.dark .setup-muted-text {
+  color: #94a3b8;
+}
+
+.setup-fee-empty {
+  color: #64748b;
+}
+
+html.dark .setup-fee-empty {
+  color: #94a3b8;
+}
+
+.setup-fee-amount {
+  color: #047857;
+}
+
+html.dark .setup-fee-amount {
+  color: #6ee7b7;
+}
+
+.setup-fee-monthly {
+  color: #0369a1;
+}
+
+html.dark .setup-fee-monthly {
+  color: #7dd3fc;
+}
+
+.setup-fee-other-ok {
+  color: #047857;
+}
+
+html.dark .setup-fee-other-ok {
+  color: #6ee7b7;
+}
+
+.setup-fee-missing {
+  color: #be123c;
+}
+
+html.dark .setup-fee-missing {
+  color: #fda4af;
+}
+
+.setup-fee-pending {
+  color: #b45309;
+}
+
+html.dark .setup-fee-pending {
+  color: #fcd34d;
+}
+
+/* Fee frequency badges (high contrast in both Light & Dark!) */
+.fee-freq-badge {
+  line-height: 1;
+}
+
+.fee-freq-monthly {
+  background-color: #d1fae5;
+  color: #065f46;
+}
+html.dark .fee-freq-monthly {
+  background-color: #064e3b;
+  color: #6ee7b7;
+}
+
+.fee-freq-quarterly {
+  background-color: #e0f2fe;
+  color: #075985;
+}
+html.dark .fee-freq-quarterly {
+  background-color: #0c4a6e;
+  color: #7dd3fc;
+}
+
+.fee-freq-halfyearly {
+  background-color: #fef3c7;
+  color: #92400e;
+}
+html.dark .fee-freq-halfyearly {
+  background-color: #78350f;
+  color: #fcd34d;
+}
+
+.fee-freq-annual {
+  background-color: #e0e7ff;
+  color: #312e81;
+}
+html.dark .fee-freq-annual {
+  background-color: #312e81;
+  color: #c7d2fe;
+}
+
+.fee-freq-onetime {
+  background-color: #f3e8ff;
+  color: #5b21b6;
+}
+html.dark .fee-freq-onetime {
+  background-color: #4c1d95;
+  color: #ddd6fe;
+}
+
+.fee-adm-only-badge {
+  background-color: #fef3c7;
+  color: #92400e;
+}
+html.dark .fee-adm-only-badge {
+  background-color: #451a03;
+  color: #fcd34d;
+}
+
+/* Modal grid rows (CSP-safe) */
+.setup-fee-row-grid {
+  display: grid;
+  grid-template-columns: minmax(160px, 2fr) 92px 118px 82px;
+  gap: 8px;
+  align-items: center;
+}
+
+.setup-ftpl-row-grid {
+  display: grid;
+  grid-template-columns: minmax(150px, 2fr) 90px 108px 56px;
+  gap: 8px;
+  align-items: center;
+}
+
+/* --------------------------------------------------------------------------
+   5. ACADEMIC.JS — CSP-Safe Matrix Row, Sticky Headers & Pending Icons
+   -------------------------------------------------------------------------- */
+.matrix-sticky-head {
+  background-color: #f8fafc;
+  box-shadow: inset 0 -1px 0 rgba(100, 116, 139, 0.25);
+}
+
+html.dark .matrix-sticky-head {
+  background-color: #1e293b;
+  box-shadow: inset 0 -1px 0 rgba(148, 163, 184, 0.35);
+}
+
+.matrix-row-locked {
+  opacity: 0.55;
+}
+
+.matrix-nosub-badge {
+  background-color: #e2e8f0;
+  color: #334155;
+}
+
+html.dark .matrix-nosub-badge {
+  background-color: #334155;
+  color: #e2e8f0;
+}
+
+.matrix-icon-info {
+  background-color: #e2e8f0;
+  color: #1e293b;
+  border: 1px solid #94a3b8;
+}
+
+html.dark .matrix-icon-info {
+  background-color: #334155;
+  color: #f1f5f9;
+  border: 1px solid #64748b;
+}
+
+.matrix-icon-alert {
+  background-color: #e11d48;
+  color: #ffffff;
+  box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.45);
+}
+
+.matrix-opt-disabled {
+  color: #64748b;
+}
+
+/* --------------------------------------------------------------------------
+   6. FEES.HTML — CSP-Safe Utility Helpers (Zero inline style="")
+   -------------------------------------------------------------------------- */
+.fp-no-underline {
+  text-decoration: none;
+}
+
+.fp-flex-grow {
+  flex: 1;
+}
+
+.fp-lookup-class-sel {
+  width: auto;
+  min-width: 120px;
+}
+
+.fp-muted-inline {
+  color: var(--fp-muted);
+}
+
+.fp-text-inline {
+  color: var(--fp-text);
+}
+
+.fp-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.fp-checkbox-sm {
+  accent-color: #3730a3;
+  width: 15px;
+  height: 15px;
+}
+
+html.dark .fp-checkbox-sm {
+  accent-color: #6366f1;
+}
+
+.fp-card-flush {
+  padding: 0;
+  overflow: hidden;
+}
+
+.fp-receipts-head {
+  border-bottom: 1px solid var(--fp-line);
+}
+
+.fp-receipts-title {
+  font-size: 16px;
+}
+
+.fp-receipts-date {
+  margin: 0;
+}
+
+.fp-table-compact {
+  min-width: 680px;
+}
+
+.fp-align-right {
+  text-align: right;
+}
+
+.fp-empty-cell {
+  text-align: center;
+  padding: 18px;
+}
+
+/* --------------------------------------------------------------------------
+   7. DASHBOARD.HTML — Dark Mode Legend Swatch Contrast
+   -------------------------------------------------------------------------- */
+html.dark .bg-primary.rounded-sm,
+html.dark .bg-primary.w-3.h-3 {
+  background-color: #6366f1 !important;
+}
+
+/* --------------------------------------------------------------------------
+   8. UNIFIED 2-COLOR PROFESSIONAL BUTTON SYSTEM
+      Primary = Solid Stitch Royal Indigo (#3730A3)
+      Secondary = Neutral Slate Outline (subtle hover lift + tint)
+      Danger = Reserved strictly for destructive Delete actions
+   -------------------------------------------------------------------------- */
+.vos-btn-primary,
+.vos-btn-secondary,
+.vos-btn-danger,
+.vos-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 36px;
+  padding: 0.45rem 0.95rem;
+  border-radius: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+  text-decoration: none;
+  transition:
+    transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease,
+    box-shadow 0.16s ease,
+    opacity 0.16s ease;
+}
+
+.vos-btn-sm {
+  min-height: 30px;
+  padding: 0.3rem 0.7rem;
+  font-size: 0.75rem;
+}
+
+.vos-btn-primary {
+  background-color: #3730a3;
+  color: #ffffff;
+  border: 1px solid #312e81;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+}
+
+.vos-btn-primary:hover:not(:disabled) {
+  background-color: #312e81;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 14px rgba(55, 48, 163, 0.28);
+}
+
+html.dark .vos-btn-primary {
+  background-color: #4338ca;
+  border-color: #6366f1;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+html.dark .vos-btn-primary:hover:not(:disabled) {
+  background-color: #3730a3;
+  border-color: #818cf8;
+  box-shadow: 0 6px 16px rgba(99, 102, 241, 0.32);
+}
+
+.vos-btn-secondary {
+  background-color: #ffffff;
+  color: #1e293b;
+  border: 1px solid #cbd5e1;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.vos-btn-secondary:hover:not(:disabled) {
+  background-color: #f8fafc;
+  border-color: #3730a3;
+  color: #3730a3;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.08);
+}
+
+html.dark .vos-btn-secondary {
+  background-color: #0f172a;
+  color: #e2e8f0;
+  border-color: #334155;
+  box-shadow: none;
+}
+
+html.dark .vos-btn-secondary:hover:not(:disabled) {
+  background-color: #1e293b;
+  border-color: #818cf8;
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(2, 6, 23, 0.45);
+}
+
+.vos-btn-danger {
+  background-color: transparent;
+  color: #be123c;
+  border: 1px solid rgba(190, 18, 60, 0.35);
+}
+
+.vos-btn-danger:hover:not(:disabled) {
+  background-color: #fff1f2;
+  border-color: #be123c;
+  transform: translateY(-1px);
+}
+
+html.dark .vos-btn-danger {
+  background-color: rgba(136, 19, 55, 0.16);
+  color: #fda4af;
+  border-color: rgba(251, 113, 133, 0.35);
+}
+
+html.dark .vos-btn-danger:hover:not(:disabled) {
+  background-color: rgba(136, 19, 55, 0.38);
+  border-color: #fb7185;
+  color: #ffe4e6;
+}
+
+.vos-btn-primary:active:not(:disabled),
+.vos-btn-secondary:active:not(:disabled),
+.vos-btn-danger:active:not(:disabled),
+.fp-primary-btn:active:not(:disabled),
+.fp-tab-btn:active:not(:disabled),
+.fp-ctrl-btn:active:not(:disabled),
+.fp-footer-btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.98);
+}
+
+.vos-btn-primary.hidden,
+.vos-btn-secondary.hidden,
+.vos-btn-danger.hidden {
+  display: none !important;
+}
+
+.vos-btn-primary:disabled,
+.vos-btn-secondary:disabled,
+.vos-btn-danger:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+/* Keep old .btn-apply-emerald mapped cleanly to Secondary/Primary Stitch tone */
+.btn-apply-emerald {
+  background-color: #eef2ff;
+  color: #312e81;
+  border: 1px solid rgba(55, 48, 163, 0.35);
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.btn-apply-emerald:hover {
+  background-color: #e0e7ff;
+  border-color: #3730a3;
+  transform: translateY(-1px);
+}
+
+html.dark .btn-apply-emerald {
+  background-color: rgba(55, 48, 163, 0.28);
+  color: #e0e7ff;
+  border-color: rgba(185, 182, 238, 0.35);
+}
+
+html.dark .btn-apply-emerald:hover {
+  background-color: rgba(55, 48, 163, 0.45);
+  border-color: #b9b6ee;
+}
+
+/* Action bar layout on marks.html — crisp responsive grid on narrow screens */
+.vos-marks-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.vos-marks-divider {
+  display: none;
+  width: 1px;
+  height: 24px;
+  background-color: #cbd5e1;
+  margin: 0 0.15rem;
+}
+
+html.dark .vos-marks-divider {
+  background-color: #334155;
+}
+
+@media (min-width: 1024px) {
+  .vos-marks-divider {
+    display: inline-block;
+  }
+}
+
+@media (max-width: 640px) {
+  .vos-marks-actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .vos-marks-actions > a,
+  .vos-marks-actions > button {
+    width: 100%;
+    min-height: 40px;
+    padding-left: 0.55rem;
+    padding-right: 0.55rem;
+    font-size: 0.75rem;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   9. SMOOTH MICRO-INTERACTIONS, TRANSITIONS & RESPONSIVE POLISH
+   -------------------------------------------------------------------------- */
+@keyframes vosFadeLift {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes vosDialogIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes vosBackdropIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Smooth hover & tactile press for ALL buttons and nav links */
+button,
+[role="tab"],
+a.rounded-lg,
+a.rounded-md {
+  transition:
+    transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+/* Tactile focus ring across inputs, selects, buttons */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(55, 48, 163, 0.24);
+}
+
+html.dark button:focus-visible,
+html.dark a:focus-visible,
+html.dark input:focus-visible,
+html.dark select:focus-visible,
+html.dark textarea:focus-visible {
+  box-shadow: 0 0 0 3px rgba(185, 182, 238, 0.28);
+}
+
+/* Smooth subtle hover elevation for cards */
+article.rounded-xl,
+.fp-stu-card,
+.fp-stat-card,
+.setup-kpi-grid > div {
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+article.rounded-xl:hover,
+.fp-stu-card:hover,
+.fp-stat-card:hover,
+.setup-kpi-grid > div:hover {
+  border-color: rgba(55, 48, 163, 0.38);
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.1);
+}
+
+html.dark article.rounded-xl:hover,
+html.dark .fp-stu-card:hover,
+html.dark .fp-stat-card:hover,
+html.dark .setup-kpi-grid > div:hover {
+  border-color: rgba(185, 182, 238, 0.36);
+  box-shadow: 0 10px 24px rgba(2, 6, 23, 0.5);
+}
+
+/* Table row hover smoothness */
+tbody tr {
+  transition: background-color 0.14s ease;
+}
+
+/* Checkbox smooth transition */
+input[type="checkbox"],
+input[type="radio"] {
+  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
+}
+
+input[type="checkbox"]:active,
+input[type="radio"]:active {
+  transform: scale(0.92);
+}
+
+/* Tab panel reveal animation */
+[role="tabpanel"]:not(.hidden) {
+  animation: vosFadeLift 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Modal / Dialog entrance animation */
+dialog[open] {
+  animation: vosDialogIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+dialog[open]::backdrop {
+  animation: vosBackdropIn 0.18s ease;
+  backdrop-filter: blur(2px);
+}
+
+/* Better touch scrolling for wide tables */
+.table-scroll-region,
+.fp-table-wrap {
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+}
+
+/* Respect accessibility motion preference */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   10. WEEKLY ATTENDANCE SHEET (Columns A–I: Roll | Student | Mon–Sat | Remark)
+   -------------------------------------------------------------------------- */
+.att-sheet-table {
+  min-width: 920px;
+}
+
+.att-col-roll { width: 58px; }
+.att-col-name { min-width: 145px; }
+.att-col-remark { min-width: 160px; }
+
+.att-col-active-head {
+  background-color: rgba(55, 48, 163, 0.12);
+  color: #312e81;
+  min-width: 170px;
+}
+
+html.dark .att-col-active-head {
+  background-color: rgba(55, 48, 163, 0.35);
+  color: #e0e7ff;
+}
+
+.att-col-active-cell {
+  background-color: rgba(55, 48, 163, 0.045);
+}
+
+html.dark .att-col-active-cell {
+  background-color: rgba(55, 48, 163, 0.14);
+}
+
+.att-col-future {
+  background-color: rgba(148, 163, 184, 0.05);
+}
+
+.att-inline-group {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+}
+
+.att-opt-btn {
+  min-width: 28px;
+  height: 26px;
+  padding: 0 5px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  border: 1px solid #cbd5e1;
+  background-color: #ffffff;
+  color: #475569;
+  cursor: pointer;
+  transition: transform 0.12s ease, background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+html.dark .att-opt-btn {
+  border-color: #334155;
+  background-color: #0f172a;
+  color: #94a3b8;
+}
+
+.att-opt-btn:hover {
+  border-color: #3730a3;
+  transform: translateY(-1px);
+}
+
+.att-opt-btn.active {
+  color: #ffffff;
+  border-color: transparent;
+}
+
+.att-day-chip {
+  min-width: 28px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: transform 0.12s ease, opacity 0.12s ease;
+}
+
+.att-day-chip:hover {
+  transform: scale(1.06);
+}
+
+/* Muted chip colors in past cells + solid colors when active */
+.att-code-present {
+  background-color: #d1fae5;
+  color: #065f46;
+}
+html.dark .att-code-present {
+  background-color: rgba(6, 78, 59, 0.65);
+  color: #6ee7b7;
+}
+.att-opt-btn.active.att-code-present {
+  background-color: #3730a3;
+  color: #ffffff;
+}
+
+.att-code-absent {
+  background-color: #ffe4e6;
+  color: #be123c;
+}
+html.dark .att-code-absent {
+  background-color: rgba(136, 19, 55, 0.65);
+  color: #fda4af;
+}
+.att-opt-btn.active.att-code-absent {
+  background-color: #e11d48;
+  color: #ffffff;
+}
+
+.att-code-late,
+.att-code-half {
+  background-color: #fef3c7;
+  color: #92400e;
+}
+html.dark .att-code-late,
+html.dark .att-code-half {
+  background-color: rgba(120, 53, 15, 0.65);
+  color: #fcd34d;
+}
+.att-opt-btn.active.att-code-late,
+.att-opt-btn.active.att-code-half {
+  background-color: #d97706;
+  color: #ffffff;
+}
+
+.att-code-leave {
+  background-color: #e0e7ff;
+  color: #312e81;
+}
+html.dark .att-code-leave {
+  background-color: rgba(49, 46, 129, 0.7);
+  color: #c7d2fe;
+}
+.att-opt-btn.active.att-code-leave {
+  background-color: #4f46e5;
+  color: #ffffff;
+}

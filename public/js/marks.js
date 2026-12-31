@@ -117,6 +117,25 @@
     document.getElementById('saveDraftBtn').disabled = !editable;
     document.getElementById('submitPublishBtn').disabled = !editable;
 
+    var submitBtn = document.getElementById('submitPublishBtn');
+    var publishBtn = document.getElementById('publishNowBtn');
+    var reopenBtn = document.getElementById('reopenMarksBtn');
+    var isAdmin = Boolean(workspace.isAdmin);
+    var isPublished = workspace.workflowStatus === 'Published';
+    if (publishBtn) {
+      publishBtn.classList.toggle('hidden', !isAdmin || isPublished);
+      publishBtn.disabled = isPublished;
+      publishBtn.className = (!isAdmin || isPublished) ? 'hidden vos-btn-primary' : 'vos-btn-primary';
+    }
+    if (submitBtn) {
+      // Single primary CTA rule: if Admin sees Publish Result Now, demote Submit Marks to Secondary
+      submitBtn.className = (isAdmin && !isPublished) ? 'vos-btn-secondary' : 'vos-btn-primary';
+    }
+    if (reopenBtn) {
+      reopenBtn.classList.toggle('hidden', !isAdmin || !isPublished);
+      reopenBtn.className = (isAdmin && isPublished) ? 'vos-btn-secondary' : 'hidden vos-btn-secondary';
+    }
+
     S.clearNode(tbody);
     var filtered = roster.filter(function (r) {
       return !q || r.name.toLowerCase().includes(q) || r.rollNo.toLowerCase().includes(q) || r.admNo.toLowerCase().includes(q);
@@ -295,7 +314,36 @@
     try {
       var endpoint = submitForPublish ? '/api/marks/submit' : '/api/marks/save';
       var res = await App.api(endpoint, { method: 'POST', body: payload });
-      App.showToast(submitForPublish ? 'Submitted to Principal for publish approval.' : 'Marks draft saved (' + res.saved + ' students).');
+      App.showToast(submitForPublish ? 'Submitted for publish.' : 'Marks draft saved (' + res.saved + ' students).');
+      await loadMarks();
+    } catch (err) {
+      App.showToast(err.message, true);
+    }
+  }
+
+  async function publishMarksNow() {
+    if (!workspace) return;
+    var classId = document.getElementById('classSelect').value;
+    var subjectId = document.getElementById('subjectSelect').value;
+    var term = document.getElementById('termSelect').value;
+    var payload = { classId: classId, subjectId: subjectId, term: term, entries: buildPayloadEntries() };
+    try {
+      var res = await App.api('/api/marks/publish', { method: 'POST', body: payload });
+      App.showToast('Result Published! (' + res.students + ' students) — Now live on Student Result Portal.');
+      await loadMarks();
+    } catch (err) {
+      App.showToast(err.message, true);
+    }
+  }
+
+  async function reopenMarks() {
+    if (!workspace) return;
+    var classId = document.getElementById('classSelect').value;
+    var subjectId = document.getElementById('subjectSelect').value;
+    var term = document.getElementById('termSelect').value;
+    try {
+      await App.api('/api/marks/reopen', { method: 'POST', body: { classId: classId, subjectId: subjectId, term: term } });
+      App.showToast('Result reopened to Draft for editing.');
       await loadMarks();
     } catch (err) {
       App.showToast(err.message, true);
@@ -314,14 +362,30 @@
         classSel.appendChild(opt);
       });
     }
-    if (subSel.options.length === 0) {
-      (res.subjects || []).forEach(function (s) {
+    if (res.workspace && res.workspace.classInfo) {
+      classSel.value = res.workspace.classInfo.id;
+    }
+
+    // Always sync Subject dropdown to ONLY the subjects assigned to the selected class!
+    var assignedSubs = res.subjects || [];
+    S.clearNode(subSel);
+    if (assignedSubs.length === 0) {
+      var noneOpt = S.el('option', '', 'No subjects assigned');
+      noneOpt.value = '';
+      noneOpt.disabled = true;
+      noneOpt.selected = true;
+      subSel.appendChild(noneOpt);
+      subSel.disabled = true;
+    } else {
+      subSel.disabled = false;
+      assignedSubs.forEach(function (s) {
         var opt = S.el('option', '', s.name);
         opt.value = s.id;
         if (res.workspace && res.workspace.subject && res.workspace.subject.id === s.id) opt.selected = true;
         subSel.appendChild(opt);
       });
     }
+
     if (termSel.options.length === 0) {
       (res.terms || []).forEach(function (t) {
         var opt = S.el('option', '', t.label);
@@ -381,12 +445,21 @@
     var session = await App.initProtectedPage('marks', ['teacher', 'admin']);
     if (!session) return;
 
-    document.getElementById('classSelect').addEventListener('change', loadMarks);
+    document.getElementById('classSelect').addEventListener('change', function () {
+      // Clear subject selection so backend picks a valid subject assigned to the new class
+      var subSel = document.getElementById('subjectSelect');
+      S.clearNode(subSel);
+      loadMarks();
+    });
     document.getElementById('subjectSelect').addEventListener('change', loadMarks);
     document.getElementById('termSelect').addEventListener('change', loadMarks);
     document.getElementById('studentSearch').addEventListener('input', renderTable);
     document.getElementById('saveDraftBtn').addEventListener('click', function () { saveMarks(false); });
     document.getElementById('submitPublishBtn').addEventListener('click', function () { saveMarks(true); });
+    var publishBtn = document.getElementById('publishNowBtn');
+    if (publishBtn) publishBtn.addEventListener('click', publishMarksNow);
+    var reopenBtn = document.getElementById('reopenMarksBtn');
+    if (reopenBtn) reopenBtn.addEventListener('click', reopenMarks);
 
     window.addEventListener('vidyaos:synced', loadMarks);
     await loadMarks();

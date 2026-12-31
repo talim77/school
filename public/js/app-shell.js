@@ -204,63 +204,33 @@
   function getAdminNavGroups() {
     return [
       {
-        id: 'governance',
-        label: 'Governance & Admin',
+        id: 'admissions',
+        label: 'Admissions & Fees',
         defaultOpen: true,
         items: [
-          { id: 'approvals', label: 'Approvals & Audit', href: appUrl('/approvals.html'), icon: 'approvals' },
-          { id: 'roles', label: 'Roles & Permissions', href: appUrl('/roles.html'), icon: 'roles' },
-          { id: 'settings', label: 'School Settings', href: appUrl('/settings.html'), icon: 'settings' },
-          { id: 'profile', label: 'My Profile & Security', href: appUrl('/profile.html'), icon: 'profile' }
-        ]
-      },
-      {
-        id: 'admissions',
-        label: 'Admissions & People',
-        defaultOpen: false,
-        items: [
-          { id: 'students', label: 'Students & Admissions', href: appUrl('/students.html'), icon: 'students' },
-          { id: 'directory', label: 'Teachers & Staff', href: appUrl('/directory.html'), icon: 'directory' }
-        ]
-      },
-      {
-        id: 'finance',
-        label: 'Finance & Billing',
-        defaultOpen: false,
-        items: [
-          { id: 'fees', label: 'Fees & Billing', href: appUrl('/fees.html'), icon: 'fees' }
+          { id: 'students', label: 'Admissions & Students', href: appUrl('/students.html'), icon: 'students' },
+          { id: 'attendance', label: 'Class Attendance', href: appUrl('/attendance.html'), icon: 'attendance' },
+          { id: 'fees', label: 'Fee Due & Collection', href: appUrl('/fees.html'), icon: 'fees' }
         ]
       },
       {
         id: 'academics',
-        label: 'Academics & Classroom',
-        defaultOpen: false,
+        label: 'Academic Mapping',
+        defaultOpen: true,
         items: [
-          { id: 'academics-setup', label: 'Classes, Rooms & Subjects', href: appUrl('/academics-setup.html'), icon: 'settings' },
-          { id: 'academic', label: 'Academic Matrix', href: appUrl('/academic.html'), icon: 'academic' },
-          { id: 'timetable', label: 'Timetable & Substitutes', href: appUrl('/timetable.html'), icon: 'timetable' },
-          { id: 'attendance', label: 'Attendance Monitor', href: appUrl('/attendance.html'), icon: 'attendance' },
-          { id: 'marks', label: 'Exam Marks Review', href: appUrl('/marks.html'), icon: 'marks' },
-          { id: 'homework', label: 'Homework Monitor', href: appUrl('/homework.html'), icon: 'academic' },
-          { id: 'teacher-timetable', label: 'Faculty Timetable & Leave', href: appUrl('/teacher-timetable.html'), icon: 'timetable' }
+          { id: 'academics-setup', label: 'Classes, Subjects & Sessions', href: appUrl('/academics-setup.html'), icon: 'settings' },
+          { id: 'academic', label: 'Teacher Mapping Matrix', href: appUrl('/academic.html'), icon: 'academic' },
+          { id: 'directory', label: 'Teachers Directory', href: appUrl('/directory.html'), icon: 'directory' },
+          { id: 'roles', label: 'Add / Manage Teachers', href: appUrl('/roles.html'), icon: 'roles' }
         ]
       },
       {
-        id: 'communication',
-        label: 'Communication & Alerts',
-        defaultOpen: false,
+        id: 'results',
+        label: 'Results & Marksheet',
+        defaultOpen: true,
         items: [
-          { id: 'notices', label: 'Notices & Circulars', href: appUrl('/notices.html'), icon: 'notices' },
-          { id: 'notifications', label: 'Notifications & Sync', href: appUrl('/notifications.html'), icon: 'notifications' }
-        ]
-      },
-      {
-        id: 'workspaces',
-        label: 'Operations & Workspaces',
-        defaultOpen: false,
-        items: [
-          { id: 'staff-dashboard', label: 'Operations Desk', href: appUrl('/staff-dashboard.html'), icon: 'dashboard' },
-          { id: 'teacher-dashboard', label: 'Faculty Workspace', href: appUrl('/teacher-dashboard.html'), icon: 'dashboard' }
+          { id: 'marks', label: 'Marks Fill & Publish', href: appUrl('/marks.html'), icon: 'marks' },
+          { id: 'result', label: 'Student Result Portal', href: appUrl('/result.html'), icon: 'audit', alwaysVisible: true }
         ]
       }
     ];
@@ -270,7 +240,7 @@
     if (!Array.isArray(allowedPages)) return items;
     var allowSet = new Set(allowedPages);
     return items.filter(function (item) {
-      return allowSet.has(item.id);
+      return Boolean(item.alwaysVisible) || allowSet.has(item.id);
     });
   }
 
@@ -284,50 +254,37 @@
       return filterByAllowedPages(all, allowedPages);
     }
     if (user.role === 'staff') {
-      var items = [
-        { id: 'staff-dashboard', label: 'Operations Dashboard', href: appUrl('/staff-dashboard.html'), icon: 'dashboard' }
-      ];
+      var items = [];
       if (user.permissions?.students?.view) {
-        items.push({ id: 'students', label: 'Students & Admissions', href: appUrl('/students.html'), icon: 'students' });
-      }
-      var canDirectory = Boolean(
-        user.permissions?.students?.view ||
-        user.permissions?.academic?.view ||
-        user.permissions?.timetable?.view ||
-        user.permissions?.notices?.view
-      );
-      if (canDirectory) {
-        items.push({ id: 'directory', label: 'Teachers & Staff', href: appUrl('/directory.html'), icon: 'directory' });
+        items.push({ id: 'students', label: 'Admissions & Students', href: appUrl('/students.html'), icon: 'students' });
       }
       if (user.permissions?.fees?.view) {
-        items.push({ id: 'fees', label: 'Fees & Billing', href: appUrl('/fees.html'), icon: 'fees' });
+        items.push({ id: 'fees', label: 'Fee Due & Collection', href: appUrl('/fees.html'), icon: 'fees' });
       }
       if (user.permissions?.academic?.view) {
-        items.push({ id: 'academics-setup', label: 'Classes, Rooms & Subjects', href: appUrl('/academics-setup.html'), icon: 'settings' });
-        items.push({ id: 'academic', label: 'Academic Matrix', href: appUrl('/academic.html'), icon: 'academic' });
+        items.push({ id: 'academics-setup', label: 'Classes, Subjects & Sessions', href: appUrl('/academics-setup.html'), icon: 'settings' });
+        items.push({ id: 'academic', label: 'Teacher Mapping Matrix', href: appUrl('/academic.html'), icon: 'academic' });
       }
-      if (user.permissions?.timetable?.view) {
-        items.push({ id: 'timetable', label: 'Timetable & Substitutes', href: appUrl('/timetable.html'), icon: 'timetable' });
+      if (user.permissions?.students?.view || user.permissions?.academic?.view) {
+        items.push({ id: 'directory', label: 'Teachers Directory', href: appUrl('/directory.html'), icon: 'directory' });
       }
-      if (user.permissions?.notices?.view) {
-        items.push({ id: 'notices', label: 'Notices & Circulars', href: appUrl('/notices.html'), icon: 'notices' });
-      }
-      items.push({ id: 'notifications', label: 'Notifications & Sync', href: appUrl('/notifications.html'), icon: 'notifications' });
-      items.push({ id: 'profile', label: 'My Profile & Security', href: appUrl('/profile.html'), icon: 'profile' });
+      items.push({ id: 'result', label: 'Student Result Portal', href: appUrl('/result.html'), icon: 'audit', alwaysVisible: true });
       return filterByAllowedPages(items, allowedPages);
     }
     if (user.role === 'teacher') {
-      var teacherItems = [
-        { id: 'teacher-dashboard', label: 'Teacher Workspace', href: appUrl('/teacher-dashboard.html'), icon: 'dashboard' },
-        { id: 'attendance', label: 'Mark Attendance', href: appUrl('/attendance.html'), icon: 'attendance' },
-        { id: 'marks', label: 'Exam Marks Entry', href: appUrl('/marks.html'), icon: 'marks' },
-        { id: 'homework', label: 'Homework & Materials', href: appUrl('/homework.html'), icon: 'academic' },
-        { id: 'teacher-timetable', label: 'My Timetable & Leave', href: appUrl('/teacher-timetable.html'), icon: 'timetable' },
-        { id: 'notices', label: 'School Notices', href: appUrl('/notices.html'), icon: 'notices' },
-        { id: 'notifications', label: 'Notifications & Sync', href: appUrl('/notifications.html'), icon: 'notifications' },
-        { id: 'profile', label: 'My Profile & Security', href: appUrl('/profile.html'), icon: 'profile' }
+      var tp = (user.permissions && user.permissions.teacher) || {};
+      var myClassItems = [
+        { id: 'academic', label: 'Schedule', href: appUrl('/academic.html'), icon: 'timetable' }
       ];
-      return filterByAllowedPages(teacherItems, allowedPages);
+      if (tp.manageAttendance) {
+        myClassItems.push({ id: 'attendance', label: 'Attendance', href: appUrl('/attendance.html'), icon: 'attendance' });
+      }
+      if (tp.viewClassFees || tp.promoteStudents) {
+        myClassItems.push({ id: 'students', label: 'Fee Status', href: appUrl('/students.html'), icon: 'fees' });
+      }
+      myClassItems.push({ id: 'marks', label: 'Mark sheets', href: appUrl('/marks.html'), icon: 'marks' });
+      myClassItems.push({ id: 'result', label: 'Student Result Portal', href: appUrl('/result.html'), icon: 'audit', alwaysVisible: true });
+      return filterByAllowedPages(myClassItems, allowedPages);
     }
     return [];
   }
@@ -436,6 +393,52 @@
         section.appendChild(listWrap);
         navEl.appendChild(section);
       });
+    } else if (user && user.role === 'teacher') {
+      var tpNav = (user.permissions && user.permissions.teacher) || {};
+      var groupItems = [
+        { id: 'academic', label: 'Schedule', href: appUrl('/academic.html'), icon: 'timetable' }
+      ];
+      if (tpNav.manageAttendance) {
+        groupItems.push({ id: 'attendance', label: 'Attendance', href: appUrl('/attendance.html'), icon: 'attendance' });
+      }
+      if (tpNav.viewClassFees || tpNav.promoteStudents) {
+        groupItems.push({ id: 'students', label: 'Fee Status', href: appUrl('/students.html'), icon: 'fees' });
+      }
+      groupItems.push({ id: 'marks', label: 'Mark sheets', href: appUrl('/marks.html'), icon: 'marks' });
+
+      var visibleMyClass = filterByAllowedPages(groupItems, sessionState.allowedPages);
+      if (visibleMyClass.length > 0) {
+        var tSection = S.el('div', 'mt-1');
+        var tPanelId = 'teacherMyClassGroup';
+        var tToggle = S.el('button', 'w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-[11px] font-semibold uppercase tracking-wider text-white bg-white/10 hover:bg-white/15 transition-colors');
+        tToggle.type = 'button';
+        tToggle.setAttribute('aria-expanded', 'true');
+        tToggle.setAttribute('aria-controls', tPanelId);
+        tToggle.appendChild(S.el('span', 'truncate text-left', 'My Class'));
+        var tArrow = makeSvgIcon('chevronDown', 'w-4 h-4 shrink-0 transition-transform duration-200 rotate-180');
+        tToggle.appendChild(tArrow);
+
+        var tList = S.el('div', 'mt-1 ml-1 pl-2 border-l border-white/10 flex flex-col gap-0.5');
+        tList.id = tPanelId;
+        visibleMyClass.forEach(function (item) {
+          tList.appendChild(buildNavLink(item, activePageId, true));
+        });
+
+        tToggle.addEventListener('click', function () {
+          var nextOpen = tList.classList.contains('hidden');
+          tList.classList.toggle('hidden', !nextOpen);
+          tToggle.setAttribute('aria-expanded', String(nextOpen));
+          tArrow.classList.toggle('rotate-180', nextOpen);
+        });
+
+        tSection.appendChild(tToggle);
+        tSection.appendChild(tList);
+        navEl.appendChild(tSection);
+      }
+
+      var divider = S.el('div', 'my-2 border-t border-white/10');
+      navEl.appendChild(divider);
+      navEl.appendChild(buildNavLink({ id: 'result', label: 'Student Result Portal', href: appUrl('/result.html'), icon: 'audit' }, activePageId, false));
     } else {
       var items = getNavItemsForUser(user, sessionState.allowedPages);
       items.forEach(function (item) {

@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';">
   <meta name="referrer" content="strict-origin-when-cross-origin">
-  <title>VidyaOS — Classes, Subjects, Rooms &amp; Sessions Setup</title>
+  <title>VidyaOS — Classes, Subjects, Rooms, Sessions &amp; Fees Setup</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="icons/vidyaos-crest.svg">
   <script src="js/theme-init.js"></script>
@@ -14,6 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/stitch-fixes.css">
 </head>
 <body class="bg-surface dark:bg-inverse-surface text-on-surface dark:text-slate-100 font-body antialiased min-h-screen">
 
@@ -70,8 +71,8 @@
       <!-- Header -->
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 class="text-2xl font-bold font-headline text-on-surface dark:text-white tracking-tight">Classes, Subjects, Rooms &amp; Sessions</h1>
-          <p class="text-sm text-on-surface-variant dark:text-slate-400">Create, edit, and assign classes, class teachers, room numbers, subject mappings, and session durations.</p>
+          <h1 class="text-2xl font-bold font-headline text-on-surface dark:text-white tracking-tight">Classes, Subjects, Rooms, Sessions &amp; Fees</h1>
+          <p class="text-sm text-on-surface-variant dark:text-slate-400">Create, edit, and assign classes, class teachers, room numbers, subject mappings, session durations, and class-wise fee structures.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
           <span id="setupReadOnlyBadge" class="hidden px-3 py-1.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">View-Only Access</span>
@@ -80,7 +81,7 @@
       </div>
 
       <!-- Summary KPIs -->
-      <section aria-label="Setup Summary" class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <section aria-label="Setup Summary" class="setup-kpi-grid">
         <div class="bg-white dark:bg-slate-900 rounded-xl p-4 shadow-sm border border-outline-variant/30 dark:border-slate-800">
           <div class="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant dark:text-slate-400">Classes</div>
           <div id="kpiClassesTotal" class="text-2xl font-bold font-headline text-on-surface dark:text-white mt-1 tabular-nums">0</div>
@@ -101,6 +102,11 @@
           <div id="kpiSessionsTotal" class="text-2xl font-bold font-headline text-on-surface dark:text-white mt-1 tabular-nums">0</div>
           <div id="kpiSessionsMeta" class="text-xs text-on-surface-variant dark:text-slate-400 mt-0.5">0 min teaching</div>
         </div>
+        <div class="bg-white dark:bg-slate-900 rounded-xl p-4 shadow-sm border border-outline-variant/30 dark:border-slate-800">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant dark:text-slate-400">Fee Plans</div>
+          <div id="kpiFeesTotal" class="text-2xl font-bold font-headline text-on-surface dark:text-white mt-1 tabular-nums">0</div>
+          <div id="kpiFeesMeta" class="text-xs text-on-surface-variant dark:text-slate-400 mt-0.5">0 classes · 0 heads</div>
+        </div>
       </section>
 
       <!-- Tabs Bar -->
@@ -110,6 +116,7 @@
           <button type="button" role="tab" id="tabBtnSubjects" data-tab="subjects" aria-selected="false" class="px-4 py-2 rounded-lg text-xs font-semibold transition-colors text-on-surface-variant dark:text-slate-300 hover:bg-surface-container-low dark:hover:bg-slate-800">Subjects &amp; Mapping</button>
           <button type="button" role="tab" id="tabBtnRooms" data-tab="rooms" aria-selected="false" class="px-4 py-2 rounded-lg text-xs font-semibold transition-colors text-on-surface-variant dark:text-slate-300 hover:bg-surface-container-low dark:hover:bg-slate-800">Rooms &amp; Allocation</button>
           <button type="button" role="tab" id="tabBtnSessions" data-tab="sessions" aria-selected="false" class="px-4 py-2 rounded-lg text-xs font-semibold transition-colors text-on-surface-variant dark:text-slate-300 hover:bg-surface-container-low dark:hover:bg-slate-800">Sessions &amp; Timings</button>
+          <button type="button" role="tab" id="tabBtnFees" data-tab="fees" aria-selected="false" class="px-4 py-2 rounded-lg text-xs font-semibold transition-colors text-on-surface-variant dark:text-slate-300 hover:bg-surface-container-low dark:hover:bg-slate-800">Fees &amp; Structure</button>
         </div>
         <div class="sm:hidden w-full">
           <input id="setupMobileSearchInput" type="search" autocomplete="off" placeholder="Filter items..." class="w-full px-3 py-1.5 text-xs rounded-lg bg-surface-container-low dark:bg-slate-950 border border-outline-variant/40 dark:border-slate-700 text-on-surface dark:text-white">
@@ -130,21 +137,8 @@
           <button id="addClassBtn" type="button" data-edit-only class="px-4 py-2 rounded-lg bg-primary hover:bg-primary-dim text-white text-xs font-semibold shadow-sm">+ Add Class</button>
         </div>
 
-        <div class="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-outline-variant/30 dark:border-slate-800 table-scroll-region">
-          <table class="w-full text-left border-collapse text-xs min-w-[820px]">
-            <thead class="bg-surface-container-low dark:bg-slate-950 text-on-surface-variant dark:text-slate-400 uppercase tracking-wider text-[11px]">
-              <tr>
-                <th class="py-3 px-4 font-bold">Class / Section</th>
-                <th class="py-3 px-4 font-bold">Room Assigned</th>
-                <th class="py-3 px-4 font-bold">Class Teacher</th>
-                <th class="py-3 px-4 font-bold">Subjects Mapped</th>
-                <th class="py-3 px-4 font-bold text-center">Students</th>
-                <th class="py-3 px-4 font-bold text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody id="classesTableBody" class="divide-y divide-outline-variant/25 dark:divide-slate-800"></tbody>
-          </table>
-        </div>
+        <div id="classesCardsGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+        <div class="hidden"><table class="hidden"><tbody id="classesTableBody"></tbody></table></div>
       </section>
 
       <!-- TAB 2: SUBJECTS -->
@@ -154,6 +148,17 @@
             <option value="all">All Categories</option>
           </select>
           <button id="addSubjectBtn" type="button" data-edit-only class="px-4 py-2 rounded-lg bg-primary hover:bg-primary-dim text-white text-xs font-semibold shadow-sm">+ Add Subject</button>
+        </div>
+
+        <div class="bg-white dark:bg-slate-900 rounded-xl p-4 shadow-sm border border-outline-variant/30 dark:border-slate-800 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-bold font-headline text-on-surface dark:text-white">Subject Templates (1-Click Assign)</h2>
+              <p class="text-[11px] text-on-surface-variant dark:text-slate-400">Create reusable bundles like <b>Nursery–UKG</b>, <b>Class 1–5</b>, or <b>Class 6–9</b> and apply to any class in one click.</p>
+            </div>
+            <button id="addTemplateBtn" type="button" data-edit-only class="px-3.5 py-1.5 rounded-lg bg-primary hover:bg-primary-dim text-white text-xs font-semibold shadow-sm">+ New Template</button>
+          </div>
+          <div id="subjectTemplatesGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3"></div>
         </div>
 
         <div id="subjectsGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
@@ -273,8 +278,83 @@
           </div>
         </div>
       </section>
+
+      <!-- TAB 5: FEES & STRUCTURE -->
+      <section id="panelFees" role="tabpanel" aria-labelledby="tabBtnFees" class="hidden space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="feeClassFilterSelect" aria-label="Filter class fee cards" class="text-xs font-semibold bg-white dark:bg-slate-900 border border-outline-variant/50 dark:border-slate-700 rounded-lg px-3 py-1.5 text-on-surface dark:text-white">
+              <option value="all">All Classes</option>
+              <option value="configured">Fees Configured</option>
+              <option value="missing">Missing Fees</option>
+            </select>
+            <select id="feeFreqFilterSelect" aria-label="Filter fee catalog by frequency" class="text-xs font-semibold bg-white dark:bg-slate-900 border border-outline-variant/50 dark:border-slate-700 rounded-lg px-3 py-1.5 text-on-surface dark:text-white">
+              <option value="all">All Frequencies</option>
+            </select>
+          </div>
+          <div data-edit-only class="flex flex-wrap items-center gap-2">
+            <button id="addFeeTemplateBtn" type="button" class="px-3.5 py-2 rounded-lg bg-surface-container-low dark:bg-slate-800 border border-outline-variant/50 dark:border-slate-700 text-xs font-semibold text-on-surface dark:text-slate-100 hover:bg-primary/10">+ New Fee Template</button>
+            <button id="addFeeHeadBtn" type="button" class="px-4 py-2 rounded-lg bg-primary hover:bg-primary-dim text-white text-xs font-semibold shadow-sm">+ Add Fee Head</button>
+          </div>
+        </div>
+
+        <!-- Class-Wise Fee Cards (matching Classes card layout) -->
+        <div id="classFeesCardsGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+
+        <!-- Fee Templates Section -->
+        <div class="bg-white dark:bg-slate-900 rounded-xl p-4 shadow-sm border border-outline-variant/30 dark:border-slate-800 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-bold font-headline text-on-surface dark:text-white">Fee Templates (1-Click Apply to Any Class)</h2>
+              <p class="text-[11px] text-on-surface-variant dark:text-slate-400">Create reusable fee plans like <b>Pre-Primary (Nursery–UKG)</b>, <b>Primary (Class 1–5)</b>, or <b>Middle &amp; High (Class 6–10)</b> and apply from any class card dropdown above.</p>
+            </div>
+            <button id="addFeeTemplateBtn2" type="button" data-edit-only class="px-3.5 py-1.5 rounded-lg bg-primary hover:bg-primary-dim text-white text-xs font-semibold shadow-sm">+ New Template</button>
+          </div>
+          <div id="feeTemplatesGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3"></div>
+        </div>
+
+        <!-- Fee Heads Catalog -->
+        <div class="space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-bold font-headline text-on-surface dark:text-white">Fee Heads Catalog</h2>
+              <p class="text-[11px] text-on-surface-variant dark:text-slate-400">Manage School Monthly Fee, Admission Fee, Exam Fee, Transport/Bus, Lab, Library, Uniform &amp; custom fee types.</p>
+            </div>
+          </div>
+          <div id="feeHeadsGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+        </div>
+      </section>
     </main>
   </div>
+
+  <!-- MODAL: Create / Edit Subject Template -->
+  <dialog id="templateDialog" aria-labelledby="templateDialogTitle" class="w-full max-w-lg rounded-2xl p-0 bg-white dark:bg-slate-900 text-on-surface dark:text-slate-100 border border-outline-variant/50 dark:border-slate-700 shadow-2xl">
+    <form id="templateForm">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-outline-variant/30 dark:border-slate-800">
+        <h2 id="templateDialogTitle" class="text-base font-bold font-headline">Create Subject Template</h2>
+        <button type="button" data-close-dialog="templateDialog" aria-label="Close" class="w-8 h-8 rounded-lg bg-surface-container-low dark:bg-slate-800 text-lg leading-none flex items-center justify-center">&times;</button>
+      </div>
+      <div class="p-5 space-y-3 max-h-[65vh] overflow-y-auto">
+        <input id="tplIdInput" type="hidden">
+        <div>
+          <label for="tplNameInput" class="block text-xs font-semibold uppercase text-on-surface-variant dark:text-slate-400 mb-1">Template Name</label>
+          <input id="tplNameInput" type="text" required maxlength="80" placeholder="e.g. Class 1 to 5 Standard" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+        </div>
+        <div>
+          <label for="tplDescInput" class="block text-xs font-semibold uppercase text-on-surface-variant dark:text-slate-400 mb-1">Description (optional)</label>
+          <input id="tplDescInput" type="text" maxlength="160" placeholder="e.g. Primary classes fixed subjects" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-1.5 text-xs">
+        </div>
+        <div>
+          <div class="text-xs font-semibold uppercase text-on-surface-variant dark:text-slate-400 mb-1.5">Select Subjects</div>
+          <div id="tplSubjectsGrid" class="grid grid-cols-2 gap-2"></div>
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-outline-variant/30 dark:border-slate-800 bg-surface-container-low/50 dark:bg-slate-950/60">
+        <button type="button" data-close-dialog="templateDialog" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 border border-outline-variant/50 dark:border-slate-700">Cancel</button>
+        <button type="submit" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-primary hover:bg-primary-dim text-white">Save Template</button>
+      </div>
+    </form>
+  </dialog>
 
   <!-- MODAL: Create / Edit Class -->
   <dialog id="classDialog" aria-labelledby="classDialogTitle" class="w-full max-w-lg rounded-2xl p-0 bg-white dark:bg-slate-900 text-on-surface dark:text-slate-100 border border-outline-variant/50 dark:border-slate-700 shadow-2xl">
@@ -337,6 +417,11 @@
       <button type="button" data-close-dialog="classSubjectsDialog" aria-label="Close" class="w-8 h-8 rounded-lg bg-surface-container-low dark:bg-slate-800 text-lg leading-none flex items-center justify-center">&times;</button>
     </div>
     <div class="p-5 space-y-3 max-h-[65vh] overflow-y-auto">
+      <div class="flex flex-wrap items-center gap-2 p-2.5 rounded-lg bg-surface-container-low/70 dark:bg-slate-950/60 border border-outline-variant/40 dark:border-slate-800">
+        <span class="text-[11px] font-semibold text-on-surface-variant dark:text-slate-400 shrink-0">Apply Template:</span>
+        <select id="csTemplateSelect" class="flex-1 min-w-[160px] rounded-md border border-outline-variant/60 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1 text-xs"></select>
+        <button id="csApplyTemplateBtn" type="button" class="px-3 py-1 rounded-md btn-apply-emerald text-[11px] font-semibold shrink-0">Apply in 1 Click</button>
+      </div>
       <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
         <span id="classSubjectsCountLabel" class="font-semibold text-primary dark:text-primary-fixed">0 subjects selected</span>
         <div class="flex gap-2">
@@ -501,6 +586,145 @@
         <button type="submit" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-primary hover:bg-primary-dim text-white">Save Room</button>
       </div>
     </form>
+  </dialog>
+
+  <!-- MODAL: Manage Class Fees -->
+  <dialog id="classFeesDialog" aria-labelledby="classFeesTitle" class="w-full max-w-2xl setup-modal-wide rounded-2xl p-0 bg-white dark:bg-slate-900 text-on-surface dark:text-slate-100 border border-outline-variant/50 dark:border-slate-700 shadow-2xl">
+    <div class="flex items-center justify-between px-5 py-4 border-b border-outline-variant/30 dark:border-slate-800">
+      <div>
+        <h2 id="classFeesTitle" class="text-base font-bold font-headline">Manage Class Fees</h2>
+        <p id="classFeesSubtitle" class="text-xs text-on-surface-variant dark:text-slate-400 mt-0.5"></p>
+      </div>
+      <button type="button" data-close-dialog="classFeesDialog" aria-label="Close" class="w-8 h-8 rounded-lg bg-surface-container-low dark:bg-slate-800 text-lg leading-none flex items-center justify-center">&times;</button>
+    </div>
+    <div class="p-5 space-y-3 max-h-[68vh] overflow-y-auto">
+      <div class="flex flex-wrap items-center gap-2 p-2.5 rounded-lg bg-surface-container-low/70 dark:bg-slate-950/60 border border-outline-variant/40 dark:border-slate-800">
+        <span class="text-[11px] font-semibold text-on-surface-variant dark:text-slate-400 shrink-0">Apply Fee Template:</span>
+        <select id="cfTemplateSelect" class="flex-1 min-w-[160px] rounded-md border border-outline-variant/60 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1 text-xs"></select>
+        <button id="cfApplyTemplateBtn" type="button" class="px-3 py-1 rounded-md btn-apply-emerald text-[11px] font-semibold shrink-0">Apply in 1 Click</button>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span id="classFeesCountLabel" class="font-semibold text-primary dark:text-primary-fixed">0 fees selected</span>
+        <div class="flex gap-2">
+          <button id="cfSelectAllBtn" type="button" class="px-2.5 py-1 rounded-md border border-outline-variant/50 dark:border-slate-700 text-[11px] font-semibold">Select All</button>
+          <button id="cfClearAllBtn" type="button" class="px-2.5 py-1 rounded-md border border-outline-variant/50 dark:border-slate-700 text-[11px] font-semibold">Clear</button>
+        </div>
+      </div>
+      <div id="classFeesChecklist" class="space-y-2"></div>
+      <label class="inline-flex items-center gap-2 pt-2 text-xs text-on-surface-variant dark:text-slate-300 cursor-pointer">
+        <input id="cfSyncStudentsCheck" type="checkbox" class="rounded border-outline-variant text-primary">
+        <span>Also sync &amp; apply to existing Active students of this class (updates only Pending unpaid items, never touches Paid receipts).</span>
+      </label>
+    </div>
+    <div class="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-outline-variant/30 dark:border-slate-800 bg-surface-container-low/50 dark:bg-slate-950/60">
+      <button type="button" data-close-dialog="classFeesDialog" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 border border-outline-variant/50 dark:border-slate-700">Cancel</button>
+      <button id="saveClassFeesBtn" type="button" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-primary hover:bg-primary-dim text-white">Save Class Fees</button>
+    </div>
+  </dialog>
+
+  <!-- MODAL: Create / Edit Fee Head -->
+  <dialog id="feeHeadDialog" aria-labelledby="feeHeadDialogTitle" class="w-full max-w-md rounded-2xl p-0 bg-white dark:bg-slate-900 text-on-surface dark:text-slate-100 border border-outline-variant/50 dark:border-slate-700 shadow-2xl">
+    <form id="feeHeadForm">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-outline-variant/30 dark:border-slate-800">
+        <h2 id="feeHeadDialogTitle" class="text-base font-bold font-headline">Add Fee Head</h2>
+        <button type="button" data-close-dialog="feeHeadDialog" aria-label="Close" class="w-8 h-8 rounded-lg bg-surface-container-low dark:bg-slate-800 text-lg leading-none flex items-center justify-center">&times;</button>
+      </div>
+      <div class="p-5 space-y-3.5">
+        <input id="fhIdInput" type="hidden">
+        <div>
+          <label for="fhNameInput" class="block text-xs font-semibold uppercase text-on-surface-variant dark:text-slate-400 mb-1">Fee Name</label>
+          <input id="fhNameInput" type="text" required maxlength="60" placeholder="e.g. School Monthly Fee, Bus Fee" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="fhCodeInput" class="block text-xs font-semibold uppercase text-on-surface-variant dark:text-slate-400 mb-1">Code</label>
+            <input id="fhCodeInput" type="text" required maxlength="14" placeholder="e.g. MONTHLY" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm uppercase font-mono">
+          </div>
+          <div>
+            <label for="fhFreqSelect" class="block text-xs font-semibold uppercase text-on-surface-variant dark:text-slate-400 mb-1">Frequency</label>
+            <select id="fhFreqSelect" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"></select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="fhAmountInput" class="block text-xs font-semibold uppercase text-on-surface-variant dark:text-slate-400 mb-1">Default Amount (₹)</label>
+            <input id="fhAmountInput" type="number" min="0" max="500000" required value="500" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm tabular-nums">
+          </div>
+          <div>
+            <label for="fhDueDayInput" class="block text-xs font-semibold uppercase text-on-surface-variant dark:text-slate-400 mb-1">Due Day / DD/MM</label>
+            <input id="fhDueDayInput" type="text" maxlength="20" value="10" placeholder="10 or 15/04" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm tabular-nums">
+          </div>
+        </div>
+        <label class="inline-flex items-center gap-2 text-xs text-on-surface-variant dark:text-slate-300 cursor-pointer">
+          <input id="fhAdmissionOnlyCheck" type="checkbox" class="rounded border-outline-variant text-primary">
+          <span>Apply only to <b>New Admission</b> students (skip for continuing students).</span>
+        </label>
+        <div>
+          <label for="fhDescInput" class="block text-xs font-semibold uppercase text-on-surface-variant dark:text-slate-400 mb-1">Description (optional)</label>
+          <textarea id="fhDescInput" rows="2" maxlength="160" placeholder="Short note about this fee..." class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs"></textarea>
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-outline-variant/30 dark:border-slate-800 bg-surface-container-low/50 dark:bg-slate-950/60">
+        <button type="button" data-close-dialog="feeHeadDialog" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 border border-outline-variant/50 dark:border-slate-700">Cancel</button>
+        <button type="submit" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-primary hover:bg-primary-dim text-white">Save Fee Head</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- MODAL: Create / Edit Fee Template -->
+  <dialog id="feeTemplateDialog" aria-labelledby="feeTemplateDialogTitle" class="w-full max-w-2xl rounded-2xl p-0 bg-white dark:bg-slate-900 text-on-surface dark:text-slate-100 border border-outline-variant/50 dark:border-slate-700 shadow-2xl">
+    <form id="feeTemplateForm">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-outline-variant/30 dark:border-slate-800">
+        <h2 id="feeTemplateDialogTitle" class="text-base font-bold font-headline">Create Fee Template</h2>
+        <button type="button" data-close-dialog="feeTemplateDialog" aria-label="Close" class="w-8 h-8 rounded-lg bg-surface-container-low dark:bg-slate-800 text-lg leading-none flex items-center justify-center">&times;</button>
+      </div>
+      <div class="p-5 space-y-3 max-h-[65vh] overflow-y-auto">
+        <input id="ftplIdInput" type="hidden">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="ftplNameInput" class="block text-xs font-semibold uppercase text-on-surface-variant dark:text-slate-400 mb-1">Template Name</label>
+            <input id="ftplNameInput" type="text" required maxlength="80" placeholder="e.g. Primary (Class 1–5)" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+          </div>
+          <div>
+            <label for="ftplDescInput" class="block text-xs font-semibold uppercase text-on-surface-variant dark:text-slate-400 mb-1">Description (optional)</label>
+            <input id="ftplDescInput" type="text" maxlength="160" placeholder="e.g. Monthly + Exam + Smart Class" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs">
+          </div>
+        </div>
+        <div>
+          <div class="text-xs font-semibold uppercase text-on-surface-variant dark:text-slate-400 mb-1.5">Select Fee Heads &amp; Amounts</div>
+          <div id="ftplHeadsGrid" class="space-y-2"></div>
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-outline-variant/30 dark:border-slate-800 bg-surface-container-low/50 dark:bg-slate-950/60">
+        <button type="button" data-close-dialog="feeTemplateDialog" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 border border-outline-variant/50 dark:border-slate-700">Cancel</button>
+        <button type="submit" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-primary hover:bg-primary-dim text-white">Save Fee Template</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- MODAL: Map Fee Head to Multiple Classes -->
+  <dialog id="feeHeadClassesDialog" aria-labelledby="feeHeadClassesTitle" class="w-full max-w-lg rounded-2xl p-0 bg-white dark:bg-slate-900 text-on-surface dark:text-slate-100 border border-outline-variant/50 dark:border-slate-700 shadow-2xl">
+    <div class="flex items-center justify-between px-5 py-4 border-b border-outline-variant/30 dark:border-slate-800">
+      <div>
+        <h2 id="feeHeadClassesTitle" class="text-base font-bold font-headline">Map Fee Head to Classes</h2>
+        <p id="feeHeadClassesSubtitle" class="text-xs text-on-surface-variant dark:text-slate-400 mt-0.5"></p>
+      </div>
+      <button type="button" data-close-dialog="feeHeadClassesDialog" aria-label="Close" class="w-8 h-8 rounded-lg bg-surface-container-low dark:bg-slate-800 text-lg leading-none flex items-center justify-center">&times;</button>
+    </div>
+    <div class="p-5 space-y-3 max-h-[65vh] overflow-y-auto">
+      <div class="flex items-center justify-between text-xs">
+        <span id="feeHeadClassesCountLabel" class="font-semibold text-primary dark:text-primary-fixed">0 classes selected</span>
+        <div class="flex gap-2">
+          <button id="fhcSelectAllBtn" type="button" class="px-2.5 py-1 rounded-md border border-outline-variant/50 dark:border-slate-700 text-[11px] font-semibold">Select All</button>
+          <button id="fhcClearAllBtn" type="button" class="px-2.5 py-1 rounded-md border border-outline-variant/50 dark:border-slate-700 text-[11px] font-semibold">Clear</button>
+        </div>
+      </div>
+      <div id="feeHeadClassesGrid" class="space-y-2"></div>
+    </div>
+    <div class="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-outline-variant/30 dark:border-slate-800 bg-surface-container-low/50 dark:bg-slate-950/60">
+      <button type="button" data-close-dialog="feeHeadClassesDialog" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 border border-outline-variant/50 dark:border-slate-700">Cancel</button>
+      <button id="saveFeeHeadClassesBtn" type="button" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-primary hover:bg-primary-dim text-white">Save Mapping</button>
+    </div>
   </dialog>
 
   <div id="vidyaToast" role="status" aria-live="polite" class="fixed top-20 right-5 z-50 hidden items-center gap-2.5 px-4 py-3 rounded-xl bg-slate-900 text-white text-sm font-medium shadow-lg border border-slate-700"></div>

@@ -11,7 +11,9 @@
     sessionsDirty: false,
     quickAssignCtx: null,
     editingClassSubjectsId: '',
-    editingSubjectClassesId: ''
+    editingSubjectClassesId: '',
+    editingClassFeesId: '',
+    editingFeeHeadClassesId: ''
   };
 
   function canEdit() {
@@ -64,7 +66,8 @@
       classes: ['tabBtnClasses', 'panelClasses'],
       subjects: ['tabBtnSubjects', 'panelSubjects'],
       rooms: ['tabBtnRooms', 'panelRooms'],
-      sessions: ['tabBtnSessions', 'panelSessions']
+      sessions: ['tabBtnSessions', 'panelSessions'],
+      fees: ['tabBtnFees', 'panelFees']
     };
     Object.keys(map).forEach(function (key) {
       var btn = document.getElementById(map[key][0]);
@@ -97,6 +100,10 @@
     document.getElementById('kpiRoomsMeta').textContent = c.assignedRooms + ' assigned · ' + c.vacantRooms + ' vacant';
     document.getElementById('kpiSessionsTotal').textContent = String(c.teachingSessions);
     document.getElementById('kpiSessionsMeta').textContent = c.totalTeachingMinutes + ' min teaching · ' + state.data.sessions.summary.dayStart12 + '–' + state.data.sessions.summary.dayEnd12;
+    var kpiFees = document.getElementById('kpiFeesTotal');
+    var kpiFeesMeta = document.getElementById('kpiFeesMeta');
+    if (kpiFees) kpiFees.textContent = (c.classesWithFees || 0) + '/' + (c.totalClasses || 0);
+    if (kpiFeesMeta) kpiFeesMeta.textContent = (c.totalFeeHeads || 0) + ' fee heads · ' + ((state.data.feeTemplates || []).length) + ' templates';
   }
 
   function populateFilterDropdowns() {
@@ -129,6 +136,25 @@
     (state.data.meta.roomTypes || []).forEach(function (rt) {
       rmModalType.appendChild(new Option(rt, rt));
     });
+
+    var feeFreqFilter = document.getElementById('feeFreqFilterSelect');
+    if (feeFreqFilter) {
+      var prevFreq = feeFreqFilter.value || 'all';
+      S.clearNode(feeFreqFilter);
+      feeFreqFilter.appendChild(new Option('All Frequencies', 'all'));
+      (state.data.meta.feeFrequencies || []).forEach(function (fq) {
+        feeFreqFilter.appendChild(new Option(fq, fq));
+      });
+      feeFreqFilter.value = prevFreq;
+    }
+
+    var fhFreqSel = document.getElementById('fhFreqSelect');
+    if (fhFreqSel) {
+      S.clearNode(fhFreqSel);
+      (state.data.meta.feeFrequencies || []).forEach(function (fq) {
+        fhFreqSel.appendChild(new Option(fq, fq));
+      });
+    }
   }
 
   function makeActionBtn(label, className, onClick) {
@@ -139,11 +165,13 @@
   }
 
   function renderClassesTable() {
-    var tbody = document.getElementById('classesTableBody');
-    S.clearNode(tbody);
+    var grid = document.getElementById('classesCardsGrid');
+    if (!grid) return;
+    S.clearNode(grid);
     var editable = canEdit();
     var q = getQuery();
     var filter = document.getElementById('classFilterSelect').value;
+    var templates = state.data.subjectTemplates || [];
 
     var rows = state.data.classes.filter(function (c) {
       if (filter === 'no-teacher' && c.class_teacher_emp_id) return false;
@@ -159,98 +187,238 @@
     });
 
     if (rows.length === 0) {
-      var trE = S.el('tr', '');
-      var tdE = S.el('td', 'py-10 text-center text-xs text-on-surface-variant dark:text-slate-400', 'No classes match this filter.');
-      tdE.colSpan = 6;
-      trE.appendChild(tdE);
-      tbody.appendChild(trE);
+      grid.appendChild(S.el('div', 'col-span-full py-10 text-center text-xs text-on-surface-variant dark:text-slate-400 bg-white dark:bg-slate-900 rounded-xl border border-outline-variant/30 dark:border-slate-800', 'No classes match this filter.'));
       return;
     }
 
     rows.forEach(function (c) {
-      var tr = S.el('tr', 'hover:bg-surface-container-low/40 dark:hover:bg-slate-800/30');
+      // Compact 2-column spreadsheet-style card matching user layout:
+      // Row 1: Class Name | Room
+      // Row 2: Teacher + Specialty | Students N
+      // Rows 3+: S1 Subject | S2 Subject ...
+      var card = S.el('article', 'bg-white dark:bg-slate-900 rounded-xl border border-outline-variant/40 dark:border-slate-700 shadow-sm overflow-hidden flex flex-col');
 
-      // Class Name
-      var tdName = S.el('td', 'py-3 px-4 align-top');
-      tdName.appendChild(S.el('div', 'text-xs font-bold text-on-surface dark:text-white', c.display_name));
-      tdName.appendChild(S.el('div', 'text-[11px] text-on-surface-variant dark:text-slate-400', c.name + ' · Sec ' + c.section));
-      tr.appendChild(tdName);
-
-      // Room
-      var tdRoom = S.el('td', 'py-3 px-4 align-top');
-      if (c.room_number) {
-        tdRoom.appendChild(S.el('span', 'inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 text-sky-800 dark:bg-sky-950/60 dark:text-sky-200 border border-sky-200 dark:border-sky-800', 'Room ' + c.room_number));
-        if (c.room_building || c.room_floor) {
-          tdRoom.appendChild(S.el('div', 'text-[10.5px] text-on-surface-variant dark:text-slate-400 mt-1', [c.room_building, c.room_floor].filter(Boolean).join(' · ')));
-        }
-      } else if (c.room) {
-        tdRoom.appendChild(S.el('span', 'text-xs text-on-surface dark:text-slate-200', c.room));
-      } else {
-        tdRoom.appendChild(S.el('span', 'inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300', 'Unassigned'));
-      }
+      // Row 1: Class | Room
+      var r1 = S.el('div', 'grid grid-cols-2 border-b border-outline-variant/30 dark:border-slate-700 bg-surface-container-low/70 dark:bg-slate-950/70');
+      var r1Left = S.el('div', 'px-3.5 py-2.5 border-r border-outline-variant/30 dark:border-slate-700 font-bold text-sm text-on-surface dark:text-white truncate', c.display_name);
+      var r1Right = S.el('div', 'px-3.5 py-2.5 flex items-center justify-between gap-1');
+      var roomText = c.room_number ? ('Room ' + c.room_number) : (c.room || 'No Room');
+      r1Right.appendChild(S.el('span', 'text-xs font-bold truncate ' + (c.room_number || c.room ? 'text-sky-700 dark:text-sky-300' : 'text-amber-600 dark:text-amber-400'), roomText));
       if (editable) {
-        var rBtn = S.el('button', 'block mt-1 text-[10.5px] font-semibold text-primary dark:text-primary-fixed hover:underline', c.room_id ? 'Change Room' : '+ Assign Room');
+        var rBtn = S.el('button', 'text-[10px] font-semibold text-primary dark:text-primary-fixed hover:underline shrink-0', 'Change');
         rBtn.type = 'button';
         rBtn.addEventListener('click', function () { openQuickAssign('room', c); });
-        tdRoom.appendChild(rBtn);
+        r1Right.appendChild(rBtn);
       }
-      tr.appendChild(tdRoom);
+      r1.appendChild(r1Left);
+      r1.appendChild(r1Right);
+      card.appendChild(r1);
 
-      // Class Teacher
-      var tdTeacher = S.el('td', 'py-3 px-4 align-top');
-      if (c.class_teacher_emp_id) {
-        tdTeacher.appendChild(S.el('div', 'font-semibold text-on-surface dark:text-white', c.class_teacher_name || c.class_teacher_emp_id));
-        tdTeacher.appendChild(S.el('div', 'text-[10.5px] text-on-surface-variant dark:text-slate-400', c.class_teacher_emp_id + (c.class_teacher_specialty ? ' · ' + c.class_teacher_specialty : '')));
-      } else {
-        tdTeacher.appendChild(S.el('span', 'inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:text-rose-300', 'Unassigned'));
-      }
+      // Row 2: Teacher + Specialty | Students N
+      var r2 = S.el('div', 'grid grid-cols-2 border-b border-outline-variant/30 dark:border-slate-700');
+      var r2Left = S.el('div', 'px-3.5 py-2 border-r border-outline-variant/30 dark:border-slate-700 flex items-center justify-between gap-1 min-w-0');
+      var tLabel = c.class_teacher_emp_id
+        ? ((c.class_teacher_name || c.class_teacher_emp_id) + (c.class_teacher_specialty ? (' · ' + c.class_teacher_specialty) : ''))
+        : 'No Teacher';
+      r2Left.appendChild(S.el('span', 'text-xs font-semibold truncate ' + (c.class_teacher_emp_id ? 'text-on-surface dark:text-slate-100' : 'text-rose-600 dark:text-rose-400'), tLabel));
       if (editable) {
-        var tBtn = S.el('button', 'block mt-1 text-[10.5px] font-semibold text-primary dark:text-primary-fixed hover:underline', c.class_teacher_emp_id ? 'Change Teacher' : '+ Assign Teacher');
+        var tBtn = S.el('button', 'text-[10px] font-semibold text-primary dark:text-primary-fixed hover:underline shrink-0', 'Set');
         tBtn.type = 'button';
         tBtn.addEventListener('click', function () { openQuickAssign('teacher', c); });
-        tdTeacher.appendChild(tBtn);
+        r2Left.appendChild(tBtn);
       }
-      tr.appendChild(tdTeacher);
+      var r2Right = S.el('div', 'px-3.5 py-2 text-xs font-semibold text-on-surface dark:text-slate-100 tabular-nums', 'Students ' + String(c.student_count || 0));
+      r2.appendChild(r2Left);
+      r2.appendChild(r2Right);
+      card.appendChild(r2);
 
-      // Subjects Mapped
-      var tdSub = S.el('td', 'py-3 px-4 align-top max-w-[300px]');
-      var subHeader = S.el('div', 'flex items-center gap-2 mb-1');
-      subHeader.appendChild(S.el('span', 'px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-primary-container/50 text-on-primary-container dark:bg-primary/30 dark:text-primary-fixed tabular-nums', c.subjectCount + ' Subjects'));
-      if (c.totalWeeklyPeriods > 0) {
-        subHeader.appendChild(S.el('span', 'text-[10.5px] text-on-surface-variant dark:text-slate-400 tabular-nums', c.totalWeeklyPeriods + ' periods/wk'));
-      }
-      tdSub.appendChild(subHeader);
-      if (c.subjects.length > 0) {
-        var chipWrap = S.el('div', 'flex flex-wrap gap-1');
-        c.subjects.slice(0, 6).forEach(function (s) {
-          chipWrap.appendChild(S.el('span', 'px-1.5 py-0.5 rounded bg-surface-container-low dark:bg-slate-800 text-[10px] font-medium text-on-surface dark:text-slate-200 border border-outline-variant/30 dark:border-slate-700', s.subjectCode));
-        });
-        if (c.subjects.length > 6) {
-          chipWrap.appendChild(S.el('span', 'px-1.5 py-0.5 rounded text-[10px] font-semibold text-on-surface-variant dark:text-slate-400', '+' + (c.subjects.length - 6) + ' more'));
+      // Rows 3+: Always show ALL teaching sessions S1..SN (unassigned in gray)
+      var totalSessions = (state.data.sessions && Number(state.data.sessions.sessionCount)) || 7;
+      var slotByNum = new Map();
+      (c.sessionSlots || []).forEach(function (sl) {
+        slotByNum.set(Number(sl.sessionNumber), sl);
+      });
+
+      var bodyGrid = S.el('div', 'grid grid-cols-2 flex-1 bg-white dark:bg-slate-900');
+      for (var sNum = 1; sNum <= totalSessions; sNum++) {
+        var sl = slotByNum.get(sNum);
+        var isLeft = (sNum - 1) % 2 === 0;
+        var cell = S.el(
+          'button',
+          'px-3.5 py-1.5 text-xs flex items-center gap-1.5 border-b border-outline-variant/20 dark:border-slate-800 truncate text-left transition-colors hover:bg-primary/5 ' + (isLeft ? 'border-r border-outline-variant/20 dark:border-slate-800' : '')
+        );
+        cell.type = 'button';
+        if (sl) {
+          cell.appendChild(S.el('span', 'font-bold text-[11px] shrink-0 text-emerald-700 dark:text-emerald-400', 'S' + sNum));
+          cell.appendChild(S.el('span', 'text-on-surface dark:text-slate-100 truncate', sl.subjectName));
+          cell.title = c.display_name + ' · Session ' + sNum + ': ' + sl.subjectName + ' (Click to manage in Teacher Mapping)';
+        } else {
+          var sLbl = S.el('span', 'font-bold text-[11px] shrink-0 setup-muted-text', 'S' + sNum);
+          var uLbl = S.el('span', 'truncate italic setup-muted-text', 'Unassigned');
+          cell.appendChild(sLbl);
+          cell.appendChild(uLbl);
+          cell.title = 'Click to assign subject (teacher mapping opens on Teacher Mapping page)';
         }
-        tdSub.appendChild(chipWrap);
+        cell.addEventListener('click', (function (clsObj, num, hasSlot) {
+          return function () {
+            if (hasSlot) {
+              window.location.href = App.url('/academic.html');
+            } else if ((clsObj.subjects || []).length === 0) {
+              App.showToast('Assign subjects to ' + clsObj.display_name + ' first (Subjects / Template).', true);
+              openClassSubjectsModal(clsObj);
+            } else {
+              window.location.href = App.url('/academic.html');
+            }
+          };
+        })(c, sNum, Boolean(sl)));
+        bodyGrid.appendChild(cell);
       }
-      tr.appendChild(tdSub);
+      if (totalSessions % 2 === 1) {
+        bodyGrid.appendChild(S.el('div', 'px-3.5 py-1.5 border-b border-outline-variant/20 dark:border-slate-800', ''));
+      }
+      card.appendChild(bodyGrid);
 
-      // Student Count
-      var tdStu = S.el('td', 'py-3 px-4 align-top text-center font-semibold tabular-nums text-on-surface dark:text-white', String(c.student_count || 0));
-      tr.appendChild(tdStu);
-
-      // Actions
-      var tdAct = S.el('td', 'py-3 px-4 align-top text-right');
-      var actWrap = S.el('div', 'inline-flex flex-wrap justify-end gap-1.5');
+      // Footer actions + 1-click template apply
       if (editable) {
+        var foot = S.el('div', 'px-3 py-2 bg-surface-container-low/40 dark:bg-slate-950/40 flex flex-wrap items-center justify-between gap-1.5');
+        var actWrap = S.el('div', 'inline-flex items-center gap-1.5');
         actWrap.appendChild(makeActionBtn('Subjects', 'bg-primary-container/40 text-on-primary-container dark:bg-primary/30 dark:text-primary-fixed hover:bg-primary/20', function () { openClassSubjectsModal(c); }));
         actWrap.appendChild(makeActionBtn('Edit', 'bg-surface-container-low dark:bg-slate-800 text-on-surface dark:text-slate-200 border border-outline-variant/40 dark:border-slate-700 hover:bg-surface-container', function () { openClassModal(c); }));
         actWrap.appendChild(makeActionBtn('Delete', 'text-error dark:text-rose-300 border border-error/25 hover:bg-rose-50 dark:hover:bg-rose-950/40', function () { deleteClass(c); }));
-      } else {
-        actWrap.appendChild(S.el('span', 'text-[11px] text-on-surface-variant dark:text-slate-500', 'Read-only'));
-      }
-      tdAct.appendChild(actWrap);
-      tr.appendChild(tdAct);
+        foot.appendChild(actWrap);
 
-      tbody.appendChild(tr);
+        if (templates.length > 0) {
+          var tplSel = S.el('select', 'rounded-md border border-outline-variant/50 dark:border-slate-700 bg-white dark:bg-slate-900 px-1.5 py-1 text-[10.5px] text-on-surface dark:text-slate-200 max-w-[140px]');
+          var defOpt = S.el('option', '', 'Apply Template...');
+          defOpt.value = '';
+          tplSel.appendChild(defOpt);
+          templates.forEach(function (t) {
+            var opt = S.el('option', '', t.name + ' (' + t.subjectIds.length + ')');
+            opt.value = t.id;
+            tplSel.appendChild(opt);
+          });
+          tplSel.addEventListener('change', async function () {
+            if (!tplSel.value) return;
+            await applyTemplateToClass(c.id, tplSel.value, tplSel.options[tplSel.selectedIndex].text);
+            tplSel.value = '';
+          });
+          foot.appendChild(tplSel);
+        }
+        card.appendChild(foot);
+      }
+
+      grid.appendChild(card);
     });
+  }
+
+  function renderSubjectTemplates() {
+    var grid = document.getElementById('subjectTemplatesGrid');
+    if (!grid) return;
+    S.clearNode(grid);
+    var editable = canEdit();
+    var templates = state.data.subjectTemplates || [];
+    if (templates.length === 0) {
+      grid.appendChild(S.el('div', 'col-span-full text-xs text-on-surface-variant dark:text-slate-400 py-3', 'No templates yet. Click "+ New Template" to create one (e.g. Nursery–UKG, Class 1–5, Class 6–9).'));
+      return;
+    }
+    templates.forEach(function (tpl) {
+      var card = S.el('div', 'rounded-lg border border-outline-variant/40 dark:border-slate-700 bg-surface-container-low/40 dark:bg-slate-950/50 p-3 flex flex-col gap-2');
+      var top = S.el('div', 'flex items-start justify-between gap-2');
+      var info = S.el('div', 'min-w-0');
+      info.appendChild(S.el('div', 'text-xs font-bold text-on-surface dark:text-white truncate', tpl.name));
+      if (tpl.description) {
+        info.appendChild(S.el('div', 'text-[10.5px] text-on-surface-variant dark:text-slate-400 truncate', tpl.description));
+      }
+      top.appendChild(info);
+      top.appendChild(S.el('span', 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200 shrink-0', tpl.subjects.length + ' Sub'));
+      card.appendChild(top);
+
+      var chips = S.el('div', 'flex flex-wrap gap-1');
+      tpl.subjects.forEach(function (s) {
+        chips.appendChild(S.el('span', 'px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 border border-outline-variant/40 dark:border-slate-700 text-[10px] font-medium text-on-surface dark:text-slate-200', s.code));
+      });
+      card.appendChild(chips);
+
+      if (editable) {
+        var btns = S.el('div', 'flex items-center justify-end gap-1.5 pt-1 border-t border-outline-variant/25 dark:border-slate-800');
+        btns.appendChild(makeActionBtn('Edit', 'bg-white dark:bg-slate-800 border border-outline-variant/40 dark:border-slate-700', function () { openTemplateModal(tpl); }));
+        btns.appendChild(makeActionBtn('Delete', 'text-error dark:text-rose-300 border border-error/25 hover:bg-rose-50 dark:hover:bg-rose-950/40', function () { deleteTemplate(tpl); }));
+        card.appendChild(btns);
+      }
+      grid.appendChild(card);
+    });
+  }
+
+  function openTemplateModal(tpl) {
+    document.getElementById('templateDialogTitle').textContent = tpl ? ('Edit Template: ' + tpl.name) : 'Create Subject Template';
+    document.getElementById('tplIdInput').value = tpl ? tpl.id : '';
+    document.getElementById('tplNameInput').value = tpl ? tpl.name : '';
+    document.getElementById('tplDescInput').value = tpl ? (tpl.description || '') : '';
+    var selectedSet = new Set(tpl ? tpl.subjectIds : []);
+    var box = document.getElementById('tplSubjectsGrid');
+    S.clearNode(box);
+    state.data.subjects.forEach(function (sub) {
+      var lbl = S.el('label', 'flex items-center gap-2 p-2 rounded-lg border border-outline-variant/40 dark:border-slate-700 bg-surface-container-low/40 dark:bg-slate-950/60 cursor-pointer text-xs');
+      var cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.value = sub.id;
+      cb.checked = selectedSet.has(sub.id);
+      cb.className = 'tpl-sub-cb rounded border-outline-variant text-primary';
+      lbl.appendChild(cb);
+      lbl.appendChild(S.el('span', 'truncate', sub.name + ' (' + sub.code + ')'));
+      box.appendChild(lbl);
+    });
+    document.getElementById('templateDialog').showModal();
+  }
+
+  async function saveTemplateForm(e) {
+    e.preventDefault();
+    var id = document.getElementById('tplIdInput').value;
+    var name = document.getElementById('tplNameInput').value.trim();
+    var description = document.getElementById('tplDescInput').value.trim();
+    var subjectIds = [];
+    document.querySelectorAll('.tpl-sub-cb:checked').forEach(function (cb) { subjectIds.push(cb.value); });
+    if (subjectIds.length === 0) {
+      App.showToast('Select at least 1 subject.', true);
+      return;
+    }
+    try {
+      await App.api(id ? ('/api/setup/subject-templates/' + encodeURIComponent(id)) : '/api/setup/subject-templates', {
+        method: id ? 'PUT' : 'POST',
+        body: { name: name, description: description, subjectIds: subjectIds }
+      });
+      document.getElementById('templateDialog').close();
+      App.showToast(id ? 'Template updated!' : 'Template created!');
+      await loadOverview(true);
+    } catch (err) {
+      App.showToast(err.message, true);
+    }
+  }
+
+  async function deleteTemplate(tpl) {
+    if (!window.confirm('Delete template "' + tpl.name + '"?')) return;
+    try {
+      await App.api('/api/setup/subject-templates/' + encodeURIComponent(tpl.id), { method: 'DELETE' });
+      App.showToast('Template deleted.');
+      await loadOverview(true);
+    } catch (err) {
+      App.showToast(err.message, true);
+    }
+  }
+
+  async function applyTemplateToClass(classId, templateId, label) {
+    try {
+      var res = await App.api('/api/setup/classes/' + encodeURIComponent(classId) + '/apply-template', {
+        method: 'POST',
+        body: { templateId: templateId, replaceExisting: true }
+      });
+      App.showToast('Applied "' + res.templateName + '" (' + res.subjectCount + ' subjects)!');
+      await loadOverview(true);
+      var dlg = document.getElementById('classSubjectsDialog');
+      if (dlg && dlg.open) dlg.close();
+    } catch (err) {
+      App.showToast(err.message, true);
+    }
   }
 
   function renderSubjectsGrid() {
@@ -560,9 +728,641 @@
     renderKPIs();
     populateFilterDropdowns();
     renderClassesTable();
+    renderSubjectTemplates();
     renderSubjectsGrid();
     renderRoomsTable();
     renderSessionsTable();
+    renderClassFeesCards();
+    renderFeeTemplates();
+    renderFeeHeadsGrid();
+  }
+
+  // =========================================================================
+  // FEES & STRUCTURE TAB (Class Cards, Templates, Fee Heads Catalog)
+  // =========================================================================
+  function feeFreqShort(freq) {
+    if (freq === 'Monthly') return { label: 'M', suffix: '/mo', cls: 'fee-freq-monthly' };
+    if (freq === 'Quarterly') return { label: 'Q', suffix: '/qtr', cls: 'fee-freq-quarterly' };
+    if (freq === 'Half-Yearly') return { label: 'HY', suffix: '/hy', cls: 'fee-freq-halfyearly' };
+    if (freq === 'Annual') return { label: 'YR', suffix: '/yr', cls: 'fee-freq-annual' };
+    return { label: '1×', suffix: '', cls: 'fee-freq-onetime' };
+  }
+
+  function fmtINR(n) {
+    return '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
+  }
+
+  function renderClassFeesCards() {
+    var grid = document.getElementById('classFeesCardsGrid');
+    if (!grid) return;
+    S.clearNode(grid);
+    var editable = canEdit();
+    var q = getQuery();
+    var filter = (document.getElementById('feeClassFilterSelect') && document.getElementById('feeClassFilterSelect').value) || 'all';
+    var templates = state.data.feeTemplates || [];
+
+    var rows = state.data.classes.filter(function (c) {
+      var hasFees = (c.fees || []).length > 0;
+      if (filter === 'configured' && !hasFees) return false;
+      if (filter === 'missing' && hasFees) return false;
+      if (!q) return true;
+      var hay = [
+        c.display_name, c.name, c.section,
+        (c.fees || []).map(function (f) { return f.name + ' ' + f.code + ' ' + f.amount; }).join(' ')
+      ].join(' ').toLowerCase();
+      return hay.includes(q);
+    });
+
+    if (rows.length === 0) {
+      grid.appendChild(S.el('div', 'col-span-full py-10 text-center text-xs text-on-surface-variant dark:text-slate-400 bg-white dark:bg-slate-900 rounded-xl border border-outline-variant/30 dark:border-slate-800', 'No classes match this filter.'));
+      return;
+    }
+
+    rows.forEach(function (c) {
+      var fees = c.fees || [];
+      // Exact same spreadsheet-style card design as Classes & Assignments cards
+      var card = S.el('article', 'bg-white dark:bg-slate-900 rounded-xl border border-outline-variant/40 dark:border-slate-700 shadow-sm overflow-hidden flex flex-col');
+
+      // Row 1: Class Name | Monthly Total + Manage link
+      var r1 = S.el('div', 'grid grid-cols-2 border-b border-outline-variant/30 dark:border-slate-700 bg-surface-container-low/70 dark:bg-slate-950/70');
+      var r1Left = S.el('div', 'px-3.5 py-2.5 border-r border-outline-variant/30 dark:border-slate-700 font-bold text-sm text-on-surface dark:text-white truncate', c.display_name);
+      var r1Right = S.el('div', 'px-3.5 py-2.5 flex items-center justify-between gap-1');
+      var monthlyText = c.monthlyTotal > 0 ? (fmtINR(c.monthlyTotal) + ' / mo') : (fees.length > 0 ? (fees.length + ' Fee Heads') : 'No Fees Set');
+      var mSpan = S.el('span', 'text-xs font-bold truncate tabular-nums ' + (c.monthlyTotal > 0 ? 'setup-fee-monthly' : (fees.length > 0 ? 'setup-fee-other-ok' : 'setup-fee-pending')), monthlyText);
+      r1Right.appendChild(mSpan);
+      if (editable) {
+        var mBtn = S.el('button', 'text-[10px] font-semibold text-primary dark:text-primary-fixed hover:underline shrink-0', 'Edit');
+        mBtn.type = 'button';
+        mBtn.addEventListener('click', function () { openClassFeesModal(c); });
+        r1Right.appendChild(mBtn);
+      }
+      r1.appendChild(r1Left);
+      r1.appendChild(r1Right);
+      card.appendChild(r1);
+
+      // Row 2: Fee heads count + other total | Students N
+      var r2 = S.el('div', 'grid grid-cols-2 border-b border-outline-variant/30 dark:border-slate-700');
+      var r2Left = S.el('div', 'px-3.5 py-2 border-r border-outline-variant/30 dark:border-slate-700 flex items-center justify-between gap-1 min-w-0');
+      var otherLabel = fees.length > 0
+        ? (fees.length + ' Heads' + (c.otherTotal > 0 ? (' · +' + fmtINR(c.otherTotal)) : ''))
+        : 'Pending Setup';
+      var oSpan = S.el('span', 'text-xs font-semibold truncate tabular-nums' + (fees.length > 0 ? '' : ' setup-fee-missing'), otherLabel);
+      r2Left.appendChild(oSpan);
+      var r2Right = S.el('div', 'px-3.5 py-2 text-xs font-semibold text-on-surface dark:text-slate-100 tabular-nums', 'Students ' + String(c.student_count || 0));
+      r2.appendChild(r2Left);
+      r2.appendChild(r2Right);
+      card.appendChild(r2);
+
+      // Rows 3+: 2-column fee grid matching S1..S7 layout
+      var bodyGrid = S.el('div', 'grid grid-cols-2 flex-1 bg-white dark:bg-slate-900');
+      if (fees.length === 0) {
+        var emptyCell = S.el('button', 'col-span-2 px-3.5 py-4 text-xs text-center italic hover:bg-primary/5 transition-colors setup-fee-empty', 'No fee structure assigned yet. Click to configure or apply a template.');
+        emptyCell.type = 'button';
+        emptyCell.addEventListener('click', function () { if (editable) openClassFeesModal(c); });
+        bodyGrid.appendChild(emptyCell);
+      } else {
+        fees.forEach(function (f, idx) {
+          var isLeft = idx % 2 === 0;
+          var meta = feeFreqShort(f.frequency);
+          var cell = S.el(
+            'button',
+            'px-3 py-2 text-xs flex items-center justify-between gap-1.5 border-b border-outline-variant/20 dark:border-slate-800 text-left transition-colors hover:bg-primary/5 min-w-0 ' + (isLeft ? 'border-r border-outline-variant/20 dark:border-slate-800' : '')
+          );
+          cell.type = 'button';
+          cell.title = f.name + ' · ' + fmtINR(f.amount) + ' (' + f.frequency + (f.admissionOnly ? ', New Admission Only' : '') + ')';
+
+          var leftSide = S.el('div', 'flex items-center gap-1.5 min-w-0');
+          var badge = S.el('span', 'text-[10px] font-bold px-1 py-0.5 rounded shrink-0 fee-freq-badge ' + meta.cls, meta.label);
+          leftSide.appendChild(badge);
+          var shortName = f.name.replace(/^School Monthly Fee$/i, 'Monthly Fee').replace(/\s*&\s*Smart Class\s*/i, ' ').replace(/\s*&\s*Computer Lab\s*/i, ' Lab ').replace(/\s*Fee$/i, '');
+          leftSide.appendChild(S.el('span', 'text-on-surface dark:text-slate-100 truncate text-[11.5px]', shortName));
+
+          var amtEl = S.el('span', 'font-bold text-[11px] tabular-nums shrink-0 setup-fee-amount', fmtINR(f.amount));
+          cell.appendChild(leftSide);
+          cell.appendChild(amtEl);
+          cell.addEventListener('click', function () { if (editable) openClassFeesModal(c); });
+          bodyGrid.appendChild(cell);
+        });
+        if (fees.length % 2 === 1) {
+          bodyGrid.appendChild(S.el('div', 'px-3 py-2 border-b border-outline-variant/20 dark:border-slate-800', ''));
+        }
+      }
+      card.appendChild(bodyGrid);
+
+      // Footer actions + 1-click Apply Template dropdown (exact match to Class Card footer)
+      if (editable) {
+        var foot = S.el('div', 'px-3 py-2 bg-surface-container-low/40 dark:bg-slate-950/40 flex flex-wrap items-center justify-between gap-1.5');
+        var actWrap = S.el('div', 'inline-flex items-center gap-1.5');
+        actWrap.appendChild(makeActionBtn('Manage Fees', 'bg-primary-container/40 text-on-primary-container dark:bg-primary/30 dark:text-primary-fixed hover:bg-primary/20', function () { openClassFeesModal(c); }));
+        if (fees.length > 0 && (c.student_count || 0) > 0) {
+          var syncBtn = makeActionBtn('Sync Students', 'bg-surface-container-low dark:bg-slate-800 text-on-surface dark:text-slate-200 border border-outline-variant/40 dark:border-slate-700 hover:bg-surface-container', function () { syncFeesToStudents(c); });
+          syncBtn.title = 'Apply this class fee structure to existing Active students (only updates Pending unpaid items)';
+          actWrap.appendChild(syncBtn);
+        }
+        foot.appendChild(actWrap);
+
+        if (templates.length > 0) {
+          var tplSel = S.el('select', 'rounded-md border border-outline-variant/50 dark:border-slate-700 bg-white dark:bg-slate-900 px-1.5 py-1 text-[10.5px] text-on-surface dark:text-slate-200 max-w-[145px]');
+          var defOpt = S.el('option', '', 'Apply Template...');
+          defOpt.value = '';
+          tplSel.appendChild(defOpt);
+          templates.forEach(function (t) {
+            var opt = S.el('option', '', t.name + ' (' + t.items.length + ')');
+            opt.value = t.id;
+            tplSel.appendChild(opt);
+          });
+          tplSel.addEventListener('change', async function () {
+            if (!tplSel.value) return;
+            await applyFeeTemplateToClass(c.id, tplSel.value, false);
+            tplSel.value = '';
+          });
+          foot.appendChild(tplSel);
+        }
+        card.appendChild(foot);
+      }
+
+      grid.appendChild(card);
+    });
+  }
+
+  function renderFeeTemplates() {
+    var grid = document.getElementById('feeTemplatesGrid');
+    if (!grid) return;
+    S.clearNode(grid);
+    var editable = canEdit();
+    var templates = state.data.feeTemplates || [];
+    if (templates.length === 0) {
+      grid.appendChild(S.el('div', 'col-span-full text-xs text-on-surface-variant dark:text-slate-400 py-3', 'No fee templates yet. Click "+ New Template" to create one.'));
+      return;
+    }
+
+    templates.forEach(function (tpl) {
+      var card = S.el('div', 'rounded-lg border border-outline-variant/40 dark:border-slate-700 bg-surface-container-low/40 dark:bg-slate-950/50 p-3 flex flex-col gap-2');
+      var top = S.el('div', 'flex items-start justify-between gap-2');
+      var info = S.el('div', 'min-w-0');
+      info.appendChild(S.el('div', 'text-xs font-bold text-on-surface dark:text-white truncate', tpl.name));
+      if (tpl.description) {
+        info.appendChild(S.el('div', 'text-[10.5px] text-on-surface-variant dark:text-slate-400 truncate', tpl.description));
+      }
+      top.appendChild(info);
+      var mBadge = S.el('span', 'px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 tabular-nums fee-freq-monthly', tpl.monthlyTotal > 0 ? (fmtINR(tpl.monthlyTotal) + '/mo') : (tpl.items.length + ' Fees'));
+      top.appendChild(mBadge);
+      card.appendChild(top);
+
+      var chips = S.el('div', 'flex flex-wrap gap-1');
+      tpl.items.forEach(function (it) {
+        chips.appendChild(S.el('span', 'px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 border border-outline-variant/40 dark:border-slate-700 text-[10px] font-medium text-on-surface dark:text-slate-200 tabular-nums', it.code + ' ' + fmtINR(it.amount)));
+      });
+      card.appendChild(chips);
+
+      if (editable) {
+        var btns = S.el('div', 'flex items-center justify-end gap-1.5 pt-1 border-t border-outline-variant/25 dark:border-slate-800');
+        btns.appendChild(makeActionBtn('Edit', 'bg-white dark:bg-slate-800 border border-outline-variant/40 dark:border-slate-700', function () { openFeeTemplateModal(tpl); }));
+        btns.appendChild(makeActionBtn('Delete', 'text-error dark:text-rose-300 border border-error/25 hover:bg-rose-50 dark:hover:bg-rose-950/40', function () { deleteFeeTemplate(tpl); }));
+        card.appendChild(btns);
+      }
+      grid.appendChild(card);
+    });
+  }
+
+  function renderFeeHeadsGrid() {
+    var grid = document.getElementById('feeHeadsGrid');
+    if (!grid) return;
+    S.clearNode(grid);
+    var editable = canEdit();
+    var q = getQuery();
+    var freqF = (document.getElementById('feeFreqFilterSelect') && document.getElementById('feeFreqFilterSelect').value) || 'all';
+    var classById = new Map(state.data.classes.map(function (c) { return [c.id, c.display_name]; }));
+
+    var items = (state.data.feeHeads || []).filter(function (h) {
+      if (freqF !== 'all' && h.frequency !== freqF) return false;
+      if (!q) return true;
+      return (h.name + ' ' + h.code + ' ' + h.frequency + ' ' + h.description).toLowerCase().includes(q);
+    });
+
+    if (items.length === 0) {
+      grid.appendChild(S.el('div', 'col-span-full py-10 text-center text-xs text-on-surface-variant dark:text-slate-400 bg-white dark:bg-slate-900 rounded-xl border border-outline-variant/30 dark:border-slate-800', 'No fee heads match this filter.'));
+      return;
+    }
+
+    items.forEach(function (h) {
+      var meta = feeFreqShort(h.frequency);
+      var card = S.el('div', 'bg-white dark:bg-slate-900 rounded-xl p-4 shadow-sm border border-outline-variant/30 dark:border-slate-800 flex flex-col justify-between gap-3');
+
+      var top = S.el('div', 'space-y-1.5');
+      var head = S.el('div', 'flex items-start justify-between gap-2');
+      var titleBox = S.el('div', 'min-w-0');
+      titleBox.appendChild(S.el('h3', 'text-sm font-bold font-headline text-on-surface dark:text-white truncate', h.name));
+      var badgeRow = S.el('div', 'flex flex-wrap items-center gap-1.5 mt-1');
+      badgeRow.appendChild(S.el('span', 'px-2 py-0.5 rounded font-mono text-[10.5px] font-bold bg-surface-container-low dark:bg-slate-800 text-on-surface dark:text-slate-200 border border-outline-variant/40 dark:border-slate-700', h.code));
+      var fqBadge = S.el('span', 'px-2 py-0.5 rounded-full text-[10.5px] font-semibold ' + meta.cls, h.frequency);
+      badgeRow.appendChild(fqBadge);
+      if (h.admissionOnly) {
+        var aoBadge = S.el('span', 'px-2 py-0.5 rounded-full text-[10px] font-semibold fee-adm-only-badge', 'New Adm Only');
+        badgeRow.appendChild(aoBadge);
+      }
+      titleBox.appendChild(badgeRow);
+      head.appendChild(titleBox);
+      head.appendChild(S.el('span', 'text-sm font-bold tabular-nums shrink-0', fmtINR(h.defaultAmount) + meta.suffix));
+      top.appendChild(head);
+
+      if (h.description) {
+        top.appendChild(S.el('p', 'text-xs text-on-surface-variant dark:text-slate-400', h.description));
+      }
+
+      if (h.assignedClasses.length > 0) {
+        var clsWrap = S.el('div', 'flex flex-wrap gap-1 pt-1');
+        h.assignedClasses.slice(0, 8).forEach(function (ac) {
+          var cname = classById.get(ac.classId) || ac.classId;
+          clsWrap.appendChild(S.el('span', 'px-1.5 py-0.5 rounded text-[10px] font-medium bg-surface-container-low dark:bg-slate-800 text-on-surface-variant dark:text-slate-300 tabular-nums', cname + ' · ' + fmtINR(ac.amount)));
+        });
+        if (h.assignedClasses.length > 8) {
+          clsWrap.appendChild(S.el('span', 'px-1.5 py-0.5 rounded text-[10px] font-semibold text-on-surface-variant dark:text-slate-400', '+' + (h.assignedClasses.length - 8)));
+        }
+        top.appendChild(clsWrap);
+      } else {
+        top.appendChild(S.el('p', 'text-[11px] italic text-on-surface-variant dark:text-slate-500 pt-1', 'Not applied to any class yet.'));
+      }
+      card.appendChild(top);
+
+      var foot = S.el('div', 'flex items-center justify-between gap-2 pt-2 border-t border-outline-variant/20 dark:border-slate-800');
+      foot.appendChild(S.el('span', 'text-[10.5px] text-on-surface-variant dark:text-slate-400 tabular-nums', h.classCount + ' class(es) · Due: ' + h.dueDay));
+      if (editable) {
+        var acts = S.el('div', 'flex gap-1.5');
+        acts.appendChild(makeActionBtn('Map Classes', 'bg-primary-container/40 text-on-primary-container dark:bg-primary/30 dark:text-primary-fixed hover:bg-primary/20', function () { openFeeHeadClassesModal(h); }));
+        acts.appendChild(makeActionBtn('Edit', 'bg-surface-container-low dark:bg-slate-800 text-on-surface dark:text-slate-200 border border-outline-variant/40 dark:border-slate-700', function () { openFeeHeadModal(h); }));
+        acts.appendChild(makeActionBtn('Delete', 'text-error dark:text-rose-300 border border-error/25 hover:bg-rose-50 dark:hover:bg-rose-950/40', function () { deleteFeeHead(h); }));
+        foot.appendChild(acts);
+      }
+      card.appendChild(foot);
+      grid.appendChild(card);
+    });
+  }
+
+  // --- Class Fees Modal ---
+  function updateCfSelectedCount() {
+    var cnt = document.querySelectorAll('#classFeesChecklist input[data-fh-check]:checked').length;
+    var el = document.getElementById('classFeesCountLabel');
+    if (el) el.textContent = cnt + ' fee head(s) selected';
+  }
+
+  function openClassFeesModal(cls) {
+    state.editingClassFeesId = cls.id;
+    document.getElementById('classFeesTitle').textContent = 'Manage Fees — ' + cls.display_name;
+    document.getElementById('classFeesSubtitle').textContent = 'Set custom ₹ amounts for ' + cls.display_name + ' or apply a Fee Template in 1 click.';
+    document.getElementById('cfSyncStudentsCheck').checked = false;
+
+    var tplSel = document.getElementById('cfTemplateSelect');
+    S.clearNode(tplSel);
+    tplSel.appendChild(new Option('— Select a Fee Template —', ''));
+    (state.data.feeTemplates || []).forEach(function (t) {
+      tplSel.appendChild(new Option(t.name + ' (' + t.items.length + ' heads)', t.id));
+    });
+
+    var currentMap = new Map((cls.fees || []).map(function (f) { return [f.feeHeadId, f]; }));
+    var list = document.getElementById('classFeesChecklist');
+    S.clearNode(list);
+    var freqs = state.data.meta.feeFrequencies || ['Monthly', 'Quarterly', 'Half-Yearly', 'Annual', 'One-Time'];
+
+    (state.data.feeHeads || []).forEach(function (h) {
+      var prev = currentMap.get(h.id);
+      var row = S.el('div', 'p-2.5 rounded-lg border border-outline-variant/40 dark:border-slate-700 bg-surface-container-low/40 dark:bg-slate-950/60 text-xs setup-fee-row-grid');
+      row.dataset.feeHeadId = h.id;
+
+      var left = S.el('label', 'flex items-center gap-2 cursor-pointer min-w-0');
+      var cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.dataset.fhCheck = '1';
+      cb.checked = Boolean(prev);
+      cb.className = 'rounded border-outline-variant text-primary shrink-0';
+      cb.addEventListener('change', updateCfSelectedCount);
+      left.appendChild(cb);
+      var nameWrap = S.el('div', 'min-w-0');
+      nameWrap.appendChild(S.el('div', 'font-semibold text-on-surface dark:text-white truncate', h.name));
+      nameWrap.appendChild(S.el('div', 'text-[10px] text-on-surface-variant dark:text-slate-400', h.code + (h.admissionOnly ? ' · New Adm' : '')));
+      left.appendChild(nameWrap);
+      row.appendChild(left);
+
+      var amtWrap = S.el('div', '');
+      var amtIn = document.createElement('input');
+      amtIn.type = 'number';
+      amtIn.min = 0;
+      amtIn.max = 500000;
+      amtIn.dataset.fhAmt = '1';
+      amtIn.value = String(prev ? prev.amount : h.defaultAmount);
+      amtIn.placeholder = '₹';
+      amtIn.className = 'w-full rounded-md border border-outline-variant/60 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs tabular-nums';
+      amtWrap.appendChild(amtIn);
+      row.appendChild(amtWrap);
+
+      var freqWrap = S.el('div', '');
+      var fqSel = document.createElement('select');
+      fqSel.dataset.fhFreq = '1';
+      fqSel.className = 'w-full rounded-md border border-outline-variant/60 dark:border-slate-700 bg-white dark:bg-slate-900 px-1.5 py-1 text-[11px]';
+      freqs.forEach(function (fq) { fqSel.appendChild(new Option(fq, fq)); });
+      fqSel.value = prev ? prev.frequency : h.frequency;
+      freqWrap.appendChild(fqSel);
+      row.appendChild(freqWrap);
+
+      var aoWrap = S.el('label', 'flex items-center gap-1 text-[10px] text-on-surface-variant dark:text-slate-400 cursor-pointer');
+      var aoCb = document.createElement('input');
+      aoCb.type = 'checkbox';
+      aoCb.dataset.fhAdm = '1';
+      aoCb.checked = prev ? Boolean(prev.admissionOnly) : Boolean(h.admissionOnly);
+      aoCb.className = 'rounded border-outline-variant text-primary';
+      aoWrap.appendChild(aoCb);
+      aoWrap.appendChild(S.el('span', '', 'New Only'));
+      row.appendChild(aoWrap);
+
+      list.appendChild(row);
+    });
+
+    updateCfSelectedCount();
+    openDialog('classFeesDialog');
+  }
+
+  async function saveClassFees() {
+    if (!state.editingClassFeesId) return;
+    var fees = [];
+    document.querySelectorAll('#classFeesChecklist > div[data-fee-head-id]').forEach(function (row) {
+      var cb = row.querySelector('input[data-fh-check]');
+      if (!cb || !cb.checked) return;
+      fees.push({
+        feeHeadId: row.dataset.feeHeadId,
+        amount: Number(row.querySelector('input[data-fh-amt]').value) || 0,
+        frequency: row.querySelector('select[data-fh-freq]').value,
+        admissionOnly: row.querySelector('input[data-fh-adm]').checked
+      });
+    });
+    var syncStudents = document.getElementById('cfSyncStudentsCheck').checked;
+    try {
+      var res = await App.api('/api/setup/classes/' + encodeURIComponent(state.editingClassFeesId) + '/fees', {
+        method: 'PUT',
+        body: { fees: fees, syncStudents: syncStudents }
+      });
+      var msg = 'Saved ' + res.feeCount + ' fee head(s).';
+      if (res.syncStats) {
+        msg += ' Synced ' + res.syncStats.studentCount + ' students (+' + res.syncStats.added + ' added, ' + res.syncStats.updated + ' updated).';
+      }
+      App.showToast(msg);
+      closeDialog('classFeesDialog');
+      await loadOverview(false);
+    } catch (err) {
+      App.showToast(err.message || 'Could not save class fees.', true);
+    }
+  }
+
+  async function syncFeesToStudents(cls) {
+    if (!window.confirm('Apply ' + cls.display_name + ' fee structure to all ' + (cls.student_count || 0) + ' active students?\n\nNote: Missing fees will be added and Pending unpaid items will update. Paid/Partial receipts will NEVER be modified.')) return;
+    try {
+      var res = await App.api('/api/setup/classes/' + encodeURIComponent(cls.id) + '/sync-fees-to-students', { method: 'POST', body: {} });
+      App.showToast('Synced ' + res.studentCount + ' students (+' + res.added + ' added, ' + res.updated + ' updated).');
+      await loadOverview(false);
+    } catch (err) {
+      App.showToast(err.message || 'Sync failed.', true);
+    }
+  }
+
+  // --- Fee Head Modal ---
+  function openFeeHeadModal(h) {
+    document.getElementById('feeHeadDialogTitle').textContent = h ? ('Edit Fee Head — ' + h.name) : 'Add New Fee Head';
+    document.getElementById('fhIdInput').value = h ? h.id : '';
+    document.getElementById('fhNameInput').value = h ? h.name : '';
+    document.getElementById('fhCodeInput').value = h ? h.code : '';
+    document.getElementById('fhFreqSelect').value = h ? h.frequency : 'Monthly';
+    document.getElementById('fhAmountInput').value = String(h ? h.defaultAmount : 500);
+    document.getElementById('fhDueDayInput').value = h ? h.dueDay : '10';
+    document.getElementById('fhAdmissionOnlyCheck').checked = h ? Boolean(h.admissionOnly) : false;
+    document.getElementById('fhDescInput').value = h ? (h.description || '') : '';
+    openDialog('feeHeadDialog');
+  }
+
+  async function saveFeeHeadForm(e) {
+    e.preventDefault();
+    var id = document.getElementById('fhIdInput').value;
+    var payload = {
+      name: document.getElementById('fhNameInput').value.trim(),
+      code: document.getElementById('fhCodeInput').value.trim().toUpperCase(),
+      frequency: document.getElementById('fhFreqSelect').value,
+      defaultAmount: Number(document.getElementById('fhAmountInput').value) || 0,
+      dueDay: document.getElementById('fhDueDayInput').value.trim() || '10',
+      admissionOnly: document.getElementById('fhAdmissionOnlyCheck').checked,
+      description: document.getElementById('fhDescInput').value.trim()
+    };
+    try {
+      await App.api(id ? ('/api/setup/fee-heads/' + encodeURIComponent(id)) : '/api/setup/fee-heads', {
+        method: id ? 'PUT' : 'POST',
+        body: payload
+      });
+      App.showToast(id ? 'Fee head updated.' : 'Fee head created.');
+      closeDialog('feeHeadDialog');
+      await loadOverview(false);
+    } catch (err) {
+      App.showToast(err.message || 'Could not save fee head.', true);
+    }
+  }
+
+  async function deleteFeeHead(h) {
+    if (!window.confirm('Delete fee head "' + h.name + '"? Existing student receipts and ledgers are kept intact.')) return;
+    try {
+      await App.api('/api/setup/fee-heads/' + encodeURIComponent(h.id), { method: 'DELETE' });
+      App.showToast('Fee head deleted.');
+      await loadOverview(false);
+    } catch (err) {
+      App.showToast(err.message || 'Could not delete fee head.', true);
+    }
+  }
+
+  // --- Fee Head -> Classes Mapping Modal ---
+  function updateFhcSelectedCount() {
+    var cnt = document.querySelectorAll('#feeHeadClassesGrid input[data-fhc-check]:checked').length;
+    var el = document.getElementById('feeHeadClassesCountLabel');
+    if (el) el.textContent = cnt + ' class(es) selected';
+  }
+
+  function openFeeHeadClassesModal(h) {
+    state.editingFeeHeadClassesId = h.id;
+    document.getElementById('feeHeadClassesTitle').textContent = 'Map "' + h.name + '" to Classes';
+    document.getElementById('feeHeadClassesSubtitle').textContent = 'Select classes and set class-specific ₹ amount (default ' + fmtINR(h.defaultAmount) + ').';
+    var assignedMap = new Map((h.assignedClasses || []).map(function (a) { return [a.classId, a]; }));
+    var box = document.getElementById('feeHeadClassesGrid');
+    S.clearNode(box);
+
+    state.data.classes.forEach(function (c) {
+      var prev = assignedMap.get(c.id);
+      var row = S.el('div', 'flex items-center justify-between gap-2 p-2.5 rounded-lg border border-outline-variant/40 dark:border-slate-700 bg-surface-container-low/40 dark:bg-slate-950/60 text-xs');
+      row.dataset.classId = c.id;
+      var lbl = S.el('label', 'flex items-center gap-2 cursor-pointer flex-1');
+      var cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.dataset.fhcCheck = '1';
+      cb.checked = Boolean(prev);
+      cb.className = 'rounded border-outline-variant text-primary';
+      cb.addEventListener('change', updateFhcSelectedCount);
+      lbl.appendChild(cb);
+      lbl.appendChild(S.el('span', 'font-semibold text-on-surface dark:text-white', c.display_name));
+      row.appendChild(lbl);
+
+      var amtIn = document.createElement('input');
+      amtIn.type = 'number';
+      amtIn.min = 0;
+      amtIn.max = 500000;
+      amtIn.dataset.fhcAmt = '1';
+      amtIn.value = String(prev ? prev.amount : h.defaultAmount);
+      amtIn.className = 'w-24 rounded-md border border-outline-variant/60 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs tabular-nums';
+      row.appendChild(amtIn);
+      box.appendChild(row);
+    });
+    updateFhcSelectedCount();
+    openDialog('feeHeadClassesDialog');
+  }
+
+  async function saveFeeHeadClasses() {
+    if (!state.editingFeeHeadClassesId) return;
+    var classes = [];
+    document.querySelectorAll('#feeHeadClassesGrid > div[data-class-id]').forEach(function (row) {
+      var cb = row.querySelector('input[data-fhc-check]');
+      if (!cb || !cb.checked) return;
+      classes.push({
+        classId: row.dataset.classId,
+        amount: Number(row.querySelector('input[data-fhc-amt]').value) || 0
+      });
+    });
+    try {
+      var res = await App.api('/api/setup/fee-heads/' + encodeURIComponent(state.editingFeeHeadClassesId) + '/classes', {
+        method: 'PUT',
+        body: { classes: classes }
+      });
+      App.showToast('Mapped to ' + res.classCount + ' class(es).');
+      closeDialog('feeHeadClassesDialog');
+      await loadOverview(false);
+    } catch (err) {
+      App.showToast(err.message || 'Could not save mapping.', true);
+    }
+  }
+
+  // --- Fee Template Modal ---
+  function openFeeTemplateModal(tpl) {
+    document.getElementById('feeTemplateDialogTitle').textContent = tpl ? ('Edit Fee Template: ' + tpl.name) : 'Create Fee Template';
+    document.getElementById('ftplIdInput').value = tpl ? tpl.id : '';
+    document.getElementById('ftplNameInput').value = tpl ? tpl.name : '';
+    document.getElementById('ftplDescInput').value = tpl ? (tpl.description || '') : '';
+    var selectedMap = new Map((tpl ? tpl.items : []).map(function (it) { return [it.feeHeadId, it]; }));
+    var freqs = state.data.meta.feeFrequencies || ['Monthly', 'Quarterly', 'Half-Yearly', 'Annual', 'One-Time'];
+    var box = document.getElementById('ftplHeadsGrid');
+    S.clearNode(box);
+
+    (state.data.feeHeads || []).forEach(function (h) {
+      var prev = selectedMap.get(h.id);
+      var row = S.el('div', 'p-2 rounded-lg border border-outline-variant/40 dark:border-slate-700 bg-surface-container-low/40 dark:bg-slate-950/60 text-xs setup-ftpl-row-grid');
+      row.dataset.feeHeadId = h.id;
+
+      var left = S.el('label', 'flex items-center gap-2 cursor-pointer min-w-0');
+      var cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.dataset.ftplCheck = '1';
+      cb.checked = Boolean(prev);
+      cb.className = 'rounded border-outline-variant text-primary';
+      left.appendChild(cb);
+      left.appendChild(S.el('span', 'truncate font-medium', h.name + ' (' + h.code + ')'));
+      row.appendChild(left);
+
+      var amtWrap = S.el('div', '');
+      var amtIn = document.createElement('input');
+      amtIn.type = 'number';
+      amtIn.min = 0;
+      amtIn.max = 500000;
+      amtIn.dataset.ftplAmt = '1';
+      amtIn.value = String(prev ? prev.amount : h.defaultAmount);
+      amtIn.className = 'w-full rounded-md border border-outline-variant/60 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs tabular-nums';
+      amtWrap.appendChild(amtIn);
+      row.appendChild(amtWrap);
+
+      var fqWrap = S.el('div', '');
+      var fqSel = document.createElement('select');
+      fqSel.dataset.ftplFreq = '1';
+      fqSel.className = 'w-full rounded-md border border-outline-variant/60 dark:border-slate-700 bg-white dark:bg-slate-900 px-1 py-1 text-[10.5px]';
+      freqs.forEach(function (fq) { fqSel.appendChild(new Option(fq, fq)); });
+      fqSel.value = prev ? prev.frequency : h.frequency;
+      fqWrap.appendChild(fqSel);
+      row.appendChild(fqWrap);
+
+      var aoWrap = S.el('label', 'flex items-center gap-1 text-[10px] text-on-surface-variant dark:text-slate-400 cursor-pointer');
+      var aoCb = document.createElement('input');
+      aoCb.type = 'checkbox';
+      aoCb.dataset.ftplAdm = '1';
+      aoCb.checked = prev ? Boolean(prev.admissionOnly) : Boolean(h.admissionOnly);
+      aoCb.className = 'rounded border-outline-variant text-primary';
+      aoWrap.appendChild(aoCb);
+      aoWrap.appendChild(S.el('span', '', 'New'));
+      row.appendChild(aoWrap);
+
+      box.appendChild(row);
+    });
+    openDialog('feeTemplateDialog');
+  }
+
+  async function saveFeeTemplateForm(e) {
+    e.preventDefault();
+    var id = document.getElementById('ftplIdInput').value;
+    var name = document.getElementById('ftplNameInput').value.trim();
+    var description = document.getElementById('ftplDescInput').value.trim();
+    var items = [];
+    document.querySelectorAll('#ftplHeadsGrid > div[data-fee-head-id]').forEach(function (row) {
+      var cb = row.querySelector('input[data-ftpl-check]');
+      if (!cb || !cb.checked) return;
+      items.push({
+        feeHeadId: row.dataset.feeHeadId,
+        amount: Number(row.querySelector('input[data-ftpl-amt]').value) || 0,
+        frequency: row.querySelector('select[data-ftpl-freq]').value,
+        admissionOnly: row.querySelector('input[data-ftpl-adm]').checked
+      });
+    });
+    if (items.length === 0) {
+      App.showToast('Select at least 1 fee head.', true);
+      return;
+    }
+    try {
+      await App.api(id ? ('/api/setup/fee-templates/' + encodeURIComponent(id)) : '/api/setup/fee-templates', {
+        method: id ? 'PUT' : 'POST',
+        body: { name: name, description: description, items: items }
+      });
+      App.showToast(id ? 'Fee template updated!' : 'Fee template created!');
+      closeDialog('feeTemplateDialog');
+      await loadOverview(false);
+    } catch (err) {
+      App.showToast(err.message || 'Could not save fee template.', true);
+    }
+  }
+
+  async function deleteFeeTemplate(tpl) {
+    if (!window.confirm('Delete fee template "' + tpl.name + '"?')) return;
+    try {
+      await App.api('/api/setup/fee-templates/' + encodeURIComponent(tpl.id), { method: 'DELETE' });
+      App.showToast('Fee template deleted.');
+      await loadOverview(false);
+    } catch (err) {
+      App.showToast(err.message || 'Could not delete template.', true);
+    }
+  }
+
+  async function applyFeeTemplateToClass(classId, templateId, syncStudents) {
+    try {
+      var res = await App.api('/api/setup/classes/' + encodeURIComponent(classId) + '/apply-fee-template', {
+        method: 'POST',
+        body: { templateId: templateId, replaceExisting: true, syncStudents: Boolean(syncStudents) }
+      });
+      var msg = 'Applied "' + res.templateName + '" (' + res.feeCount + ' fees)!';
+      if (res.syncStats) {
+        msg += ' Synced ' + res.syncStats.studentCount + ' students.';
+      }
+      App.showToast(msg);
+      await loadOverview(false);
+      var dlg = document.getElementById('classFeesDialog');
+      if (dlg && dlg.open) dlg.close();
+    } catch (err) {
+      App.showToast(err.message || 'Could not apply fee template.', true);
+    }
   }
 
   async function loadOverview(resetSessionDraft) {
@@ -728,6 +1528,19 @@
     state.editingClassSubjectsId = cls.id;
     document.getElementById('classSubjectsTitle').textContent = 'Subjects for ' + cls.display_name;
     document.getElementById('classSubjectsSubtitle').textContent = 'Check the subjects taught in ' + cls.display_name + ', set weekly periods, and optionally choose a default subject teacher.';
+
+    var csTplSel = document.getElementById('csTemplateSelect');
+    if (csTplSel) {
+      S.clearNode(csTplSel);
+      var def = S.el('option', '', '-- Select Subject Template --');
+      def.value = '';
+      csTplSel.appendChild(def);
+      (state.data.subjectTemplates || []).forEach(function (t) {
+        var opt = S.el('option', '', t.name + ' (' + t.subjectIds.length + ' subjects)');
+        opt.value = t.id;
+        csTplSel.appendChild(opt);
+      });
+    }
 
     var listEl = document.getElementById('classSubjectsChecklist');
     S.clearNode(listEl);
@@ -1042,9 +1855,9 @@
   }
 
   function wireEvents() {
-    ['tabBtnClasses', 'tabBtnSubjects', 'tabBtnRooms', 'tabBtnSessions'].forEach(function (id) {
+    ['tabBtnClasses', 'tabBtnSubjects', 'tabBtnRooms', 'tabBtnSessions', 'tabBtnFees'].forEach(function (id) {
       var btn = document.getElementById(id);
-      btn.addEventListener('click', function () { switchTab(btn.dataset.tab); });
+      if (btn) btn.addEventListener('click', function () { switchTab(btn.dataset.tab); });
     });
 
     document.querySelectorAll('[data-close-dialog]').forEach(function (btn) {
@@ -1054,8 +1867,12 @@
     var rerender = function () {
       if (!state.data) return;
       renderClassesTable();
+      renderSubjectTemplates();
       renderSubjectsGrid();
       renderRoomsTable();
+      renderClassFeesCards();
+      renderFeeTemplates();
+      renderFeeHeadsGrid();
     };
     document.getElementById('setupSearchInput').addEventListener('input', rerender);
     document.getElementById('setupMobileSearchInput').addEventListener('input', rerender);
@@ -1080,6 +1897,21 @@
 
     document.getElementById('addSubjectBtn').addEventListener('click', function () { openSubjectModal(null); });
     document.getElementById('subjectForm').addEventListener('submit', saveSubjectForm);
+    var addTplBtn = document.getElementById('addTemplateBtn');
+    if (addTplBtn) addTplBtn.addEventListener('click', function () { openTemplateModal(null); });
+    var tplForm = document.getElementById('templateForm');
+    if (tplForm) tplForm.addEventListener('submit', saveTemplateForm);
+    var applyTplBtn = document.getElementById('csApplyTemplateBtn');
+    if (applyTplBtn) {
+      applyTplBtn.addEventListener('click', async function () {
+        var tplId = document.getElementById('csTemplateSelect').value;
+        if (!tplId || !state.editingClassSubjectsId) {
+          App.showToast('Please select a subject template first.', true);
+          return;
+        }
+        await applyTemplateToClass(state.editingClassSubjectsId, tplId);
+      });
+    }
 
     document.getElementById('scSelectAllBtn').addEventListener('click', function () {
       document.querySelectorAll('#subjectClassesGrid input[data-cls-check]').forEach(function (cb) { cb.checked = true; });
@@ -1102,6 +1934,60 @@
       rechainDraftTimes();
       renderSessionsTable();
     });
+
+    // Fees & Structure tab events
+    var feeClassFilter = document.getElementById('feeClassFilterSelect');
+    if (feeClassFilter) feeClassFilter.addEventListener('change', renderClassFeesCards);
+    var feeFreqFilter = document.getElementById('feeFreqFilterSelect');
+    if (feeFreqFilter) feeFreqFilter.addEventListener('change', renderFeeHeadsGrid);
+
+    var addFeeHeadBtn = document.getElementById('addFeeHeadBtn');
+    if (addFeeHeadBtn) addFeeHeadBtn.addEventListener('click', function () { openFeeHeadModal(null); });
+    var feeHeadForm = document.getElementById('feeHeadForm');
+    if (feeHeadForm) feeHeadForm.addEventListener('submit', saveFeeHeadForm);
+
+    var addFeeTplBtn = document.getElementById('addFeeTemplateBtn');
+    if (addFeeTplBtn) addFeeTplBtn.addEventListener('click', function () { openFeeTemplateModal(null); });
+    var addFeeTplBtn2 = document.getElementById('addFeeTemplateBtn2');
+    if (addFeeTplBtn2) addFeeTplBtn2.addEventListener('click', function () { openFeeTemplateModal(null); });
+    var feeTplForm = document.getElementById('feeTemplateForm');
+    if (feeTplForm) feeTplForm.addEventListener('submit', saveFeeTemplateForm);
+
+    var cfSelectAllBtn = document.getElementById('cfSelectAllBtn');
+    if (cfSelectAllBtn) cfSelectAllBtn.addEventListener('click', function () {
+      document.querySelectorAll('#classFeesChecklist input[data-fh-check]').forEach(function (cb) { cb.checked = true; });
+      updateCfSelectedCount();
+    });
+    var cfClearAllBtn = document.getElementById('cfClearAllBtn');
+    if (cfClearAllBtn) cfClearAllBtn.addEventListener('click', function () {
+      document.querySelectorAll('#classFeesChecklist input[data-fh-check]').forEach(function (cb) { cb.checked = false; });
+      updateCfSelectedCount();
+    });
+    var saveClassFeesBtn = document.getElementById('saveClassFeesBtn');
+    if (saveClassFeesBtn) saveClassFeesBtn.addEventListener('click', saveClassFees);
+    var cfApplyTplBtn = document.getElementById('cfApplyTemplateBtn');
+    if (cfApplyTplBtn) cfApplyTplBtn.addEventListener('click', async function () {
+      var tplId = document.getElementById('cfTemplateSelect').value;
+      if (!tplId || !state.editingClassFeesId) {
+        App.showToast('Please select a fee template first.', true);
+        return;
+      }
+      var syncStu = document.getElementById('cfSyncStudentsCheck').checked;
+      await applyFeeTemplateToClass(state.editingClassFeesId, tplId, syncStu);
+    });
+
+    var fhcSelectAllBtn = document.getElementById('fhcSelectAllBtn');
+    if (fhcSelectAllBtn) fhcSelectAllBtn.addEventListener('click', function () {
+      document.querySelectorAll('#feeHeadClassesGrid input[data-fhc-check]').forEach(function (cb) { cb.checked = true; });
+      updateFhcSelectedCount();
+    });
+    var fhcClearAllBtn = document.getElementById('fhcClearAllBtn');
+    if (fhcClearAllBtn) fhcClearAllBtn.addEventListener('click', function () {
+      document.querySelectorAll('#feeHeadClassesGrid input[data-fhc-check]').forEach(function (cb) { cb.checked = false; });
+      updateFhcSelectedCount();
+    });
+    var saveFeeHeadClassesBtn = document.getElementById('saveFeeHeadClassesBtn');
+    if (saveFeeHeadClassesBtn) saveFeeHeadClassesBtn.addEventListener('click', saveFeeHeadClasses);
   }
 
   async function init() {
@@ -1110,14 +1996,14 @@
 
     if (session.user.role === 'staff' && !session.user.permissions?.academic?.view) {
       App.showToast('You do not have permission to view Classes, Rooms & Subjects.', true);
-      window.location.href = App.url('/staff-dashboard.html');
+      window.location.href = App.url('/students.html');
       return;
     }
 
     wireEvents();
 
     var hash = (window.location.hash || '').replace(/^#/, '');
-    if (['classes', 'subjects', 'rooms', 'sessions'].includes(hash)) {
+    if (['classes', 'subjects', 'rooms', 'sessions', 'fees'].includes(hash)) {
       switchTab(hash);
     }
     await loadOverview(true);

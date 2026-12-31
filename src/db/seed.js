@@ -98,7 +98,7 @@ function insertDefaultAcademicYears(db, schoolId) {
   insertYear.run(schoolId, '2024-25', '2024–2025 (Archived)', 0);
 }
 
-function seedNewTenantBaseline(db, schoolId, { includeStarterClasses = true } = {}) {
+function seedNewTenantBaseline(db, schoolId, { includeStarterClasses = false } = {}) {
   const nowIso = new Date().toISOString();
   insertDefaultAcademicYears(db, schoolId);
   insertSystemModules(db, schoolId, nowIso);
@@ -518,12 +518,8 @@ function seedIfEmpty(db) {
     for (const sc of schools) {
       insertSystemModules(db, sc.id, nowIso);
     }
-    return;
   }
-
-  runInTransaction(db, () => {
-    insertDemoDataset(db, { preserveUsers: false, schoolId: DEFAULT_SCHOOL_ID });
-  });
+  // Demo data auto-seeding disabled in sandbox: start completely empty.
 }
 
 function resetDemoData(db, { preserveAdmins = true, schoolId = DEFAULT_SCHOOL_ID, dataDir = null } = {}) {

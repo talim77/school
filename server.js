@@ -18,17 +18,12 @@ const { handleDashboardRoutes } = require('./src/routes/dashboardRoutes');
 const { handleRolesRoutes } = require('./src/routes/rolesRoutes');
 const { handleStudentsRoutes } = require('./src/routes/studentsRoutes');
 const { handleFeesRoutes } = require('./src/routes/feesRoutes');
-const { handleAttendanceRoutes } = require('./src/routes/attendanceRoutes');
 const { handleAcademicRoutes } = require('./src/routes/academicRoutes');
 const { handleSetupRoutes } = require('./src/routes/setupRoutes');
-const { handleNoticesRoutes } = require('./src/routes/noticesRoutes');
 const { handleMarksRoutes } = require('./src/routes/marksRoutes');
-const { handleHomeworkRoutes } = require('./src/routes/homeworkRoutes');
-const { handleProfileRoutes } = require('./src/routes/profileRoutes');
-const { handleSettingsRoutes } = require('./src/routes/settingsRoutes');
 const { handleDirectoryRoutes } = require('./src/routes/directoryRoutes');
-const { handleTimetableRoutes } = require('./src/routes/timetableRoutes');
-const { handleNotificationsRoutes } = require('./src/routes/notificationsRoutes');
+const { handleResultRoutes } = require('./src/routes/resultRoutes');
+const { handleAttendanceRoutes } = require('./src/routes/attendanceRoutes');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -47,7 +42,7 @@ const MIME_TYPES = {
   '.woff2': 'font/woff2'
 };
 
-const PUBLIC_HTML_PAGES = new Set(['/login.html', '/login']);
+const PUBLIC_HTML_PAGES = new Set(['/login.html', '/login', '/result.html', '/result']);
 
 function isProtectedHtmlPath(pathname) {
   if (PUBLIC_HTML_PAGES.has(pathname) || pathname === '/' || pathname === '/index.html') return false;
@@ -57,25 +52,16 @@ function isProtectedHtmlPath(pathname) {
 
 const ROUTE_ALIASES = {
   '/login': 'login.html',
+  '/result': 'result.html',
   '/dashboard': 'dashboard.html',
   '/roles': 'roles.html',
   '/students': 'students.html',
   '/fees': 'fees.html',
-  '/attendance': 'attendance.html',
   '/academic': 'academic.html',
   '/academics-setup': 'academics-setup.html',
-  '/approvals': 'approvals.html',
-  '/notices': 'notices.html',
   '/marks': 'marks.html',
-  '/homework': 'homework.html',
-  '/profile': 'profile.html',
-  '/settings': 'settings.html',
-  '/staff-dashboard': 'staff-dashboard.html',
-  '/directory': 'directory.html',
-  '/timetable': 'timetable.html',
-  '/teacher-dashboard': 'teacher-dashboard.html',
-  '/teacher-timetable': 'teacher-timetable.html',
-  '/notifications': 'notifications.html'
+  '/attendance': 'attendance.html',
+  '/directory': 'directory.html'
 };
 
 function normalizeBasePath(raw) {
@@ -138,8 +124,11 @@ function createAppServer(options = {}) {
     if (session && isProtected) {
       const pageId = resolvePageIdFromPath(mapped);
       if (pageId && !canAccessPage(session.user, pageId)) {
+        const redirectTarget = (session.user.role === 'teacher' && pageId === 'fees' && canAccessPage(session.user, 'students'))
+          ? '/students.html'
+          : getLandingRouteForUser(session.user);
         res.writeHead(302, {
-          Location: withBase(getLandingRouteForUser(session.user)),
+          Location: withBase(redirectTarget),
           'Cache-Control': 'no-store',
           Vary: 'Cookie'
         });
@@ -381,22 +370,17 @@ function createAppServer(options = {}) {
 
     try {
       const handlers = [
+        handleResultRoutes,
         handleAuthRoutes,
         handleDashboardRoutes,
         handleRolesRoutes,
         handleStudentsRoutes,
         handleFeesRoutes,
-        handleAttendanceRoutes,
         handleAcademicRoutes,
         handleSetupRoutes,
-        handleNoticesRoutes,
         handleMarksRoutes,
-        handleHomeworkRoutes,
-        handleProfileRoutes,
-        handleSettingsRoutes,
-        handleDirectoryRoutes,
-        handleTimetableRoutes,
-        handleNotificationsRoutes
+        handleAttendanceRoutes,
+        handleDirectoryRoutes
       ];
 
       for (const handler of handlers) {

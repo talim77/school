@@ -226,6 +226,8 @@
     );
 
     inviteBtn.classList.toggle('hidden', user.id === App.state.user.id);
+    var delBtn = document.getElementById('deleteUserBtn');
+    if (delBtn) delBtn.classList.toggle('hidden', user.id === App.state.user.id || user.role === 'admin');
 
     if (user.role === 'admin') {
       footerBar.classList.add('hidden');
@@ -290,6 +292,32 @@
       specRow.appendChild(specInput);
       wrap.appendChild(specRow);
 
+      // Teacher feature permissions (Attendance, Class-locked Fee Status, Student Promotion)
+      var tp = (user.permissions && user.permissions.teacher) || {};
+      var permBox = S.el('div', 'p-4 rounded-xl border border-outline-variant/60 dark:border-slate-700 bg-surface-container-low/40 dark:bg-slate-950/40 space-y-2.5');
+      permBox.appendChild(S.el('h3', 'text-sm font-bold font-headline text-on-surface dark:text-white', 'Teacher Access & Controls'));
+      permBox.appendChild(S.el('p', 'text-xs text-on-surface-variant dark:text-slate-400', 'Fee Status and Promotion are strictly locked to the class where this teacher is the designated Class Teacher. Fee collection, editing & payment history are always blocked for teachers.'));
+      var tChecks = [
+        { key: 'manageAttendance', label: 'Manage Daily Attendance (Assigned & Homeroom Classes)' },
+        { key: 'viewClassFees', label: 'View Own Class Fee Status (Paid / Due Totals Only)' },
+        { key: 'promoteStudents', label: 'Promote Students (Sends Request to Principal Approval)' },
+        { key: 'directPromote', label: 'Allow Direct Promotion (Skip Principal Approval)' }
+      ];
+      var tList = S.el('div', 'grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1');
+      tChecks.forEach(function (item) {
+        var lbl = S.el('label', 'flex items-start gap-2.5 p-2.5 rounded-lg border border-outline-variant/40 dark:border-slate-700 bg-white dark:bg-slate-900 cursor-pointer text-xs font-medium text-on-surface dark:text-slate-200');
+        var cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.className = 'teacher-perm-cb mt-0.5 w-4 h-4 rounded border-outline text-primary shrink-0';
+        cb.dataset.tperm = item.key;
+        cb.checked = Boolean(tp[item.key]);
+        lbl.appendChild(cb);
+        lbl.appendChild(S.el('span', '', item.label));
+        tList.appendChild(lbl);
+      });
+      permBox.appendChild(tList);
+      wrap.appendChild(permBox);
+
       wrap.appendChild(S.el('p', 'text-sm text-on-surface-variant dark:text-slate-300', 'Select the Classes & Sections this Teacher can access. Server-side RBAC blocks access to all unselected classes and admin settings.'));
 
       var clsGrid = S.el('div', 'grid grid-cols-2 sm:grid-cols-3 gap-3');
@@ -332,6 +360,11 @@
       payload.assignedClasses = selectedClasses;
       var specEl = document.getElementById('editTeacherSpecialty');
       if (specEl) payload.specialtySubject = specEl.value.trim();
+      var teacherPerms = {};
+      document.querySelectorAll('.teacher-perm-cb').forEach(function (cb) {
+        teacherPerms[cb.dataset.tperm] = cb.checked;
+      });
+      payload.permissions = { teacher: teacherPerms };
     }
 
     try {
@@ -440,6 +473,25 @@
     });
     document.getElementById('closeAddUserBtn').addEventListener('click', function () { dialog.close(); });
     document.getElementById('cancelAddUserBtn').addEventListener('click', function () { dialog.close(); });
+
+    var deleteUserBtn = document.getElementById('deleteUserBtn');
+    if (deleteUserBtn) {
+      deleteUserBtn.addEventListener('click', async function () {
+        var user = users.find(function (u) { return u.id === selectedUserId; });
+        if (!user || user.role === 'admin' || user.id === App.state.user.id) return;
+        if (!window.confirm('Delete ' + user.role.toUpperCase() + ' account "' + user.name + '" (' + user.empId + ')? This will remove their login and unassign their class/session mappings.')) {
+          return;
+        }
+        try {
+          await App.api('/api/users/' + encodeURIComponent(user.id), { method: 'DELETE' });
+          App.showToast('Deleted account: ' + user.name + ' (' + user.empId + ').');
+          selectedUserId = null;
+          await loadUsers();
+        } catch (err) {
+          App.showToast(err.message, true);
+        }
+      });
+    }
 
     document.getElementById('addUserForm').addEventListener('submit', async function (e) {
       e.preventDefault();

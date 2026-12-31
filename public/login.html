@@ -14,6 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/stitch-fixes.css">
 </head>
 <body class="font-body antialiased bg-background text-on-background dark:bg-inverse-surface dark:text-slate-100 min-h-screen flex">
   <div class="w-full min-h-screen grid grid-cols-1 lg:grid-cols-12">
@@ -260,11 +261,6 @@
               <input id="regPassword" name="password" type="password" required minlength="8" maxlength="128" autocomplete="new-password" placeholder="Strong private password" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-white">
             </div>
 
-            <label class="inline-flex items-center gap-2 cursor-pointer select-none pt-1">
-              <input id="regIncludeDemo" type="checkbox" class="w-4 h-4 rounded border-slate-300 text-primary focus:ring-primary/30">
-              <span class="text-xs text-slate-600 dark:text-slate-300">Load sample 2026–27 demo students &amp; teachers (optional)</span>
-            </label>
-
             <button id="regSubmitBtn" type="submit" class="w-full rounded-lg bg-[#3730A3] hover:bg-[#312E81] text-white font-semibold text-sm py-3 px-4 shadow-sm transition-colors whitespace-nowrap">
               Create School Workspace &rarr;
             </button>
@@ -272,8 +268,13 @@
         </div>
       </div>
 
-      <div class="text-center text-xs text-slate-500 dark:text-slate-400">
-        Need access? Contact your school Principal / IT administrator for an onboarding code.
+      <div class="text-center text-xs text-slate-500 dark:text-slate-400 space-y-2">
+        <div>
+          <a href="result.html" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-primary dark:text-primary-fixed font-semibold border border-primary/20 hover:bg-indigo-100 dark:hover:bg-indigo-900/60">
+            Student Result Portal (Check by Student ID) &rarr;
+          </a>
+        </div>
+        <div>Need access? Contact your school Principal / IT administrator for an onboarding code.</div>
       </div>
     </main>
   </div>

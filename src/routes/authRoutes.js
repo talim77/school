@@ -50,8 +50,8 @@ function createSessionForUser(db, req, res, hmacSecret, userRow, academicYear, r
 function getLandingRouteForUser(user) {
   if (!user) return '/login.html';
   if (user.role === 'admin') return '/dashboard.html';
-  if (user.role === 'staff') return '/staff-dashboard.html';
-  if (user.role === 'teacher') return '/teacher-dashboard.html';
+  if (user.role === 'staff') return '/students.html';
+  if (user.role === 'teacher') return '/marks.html';
   return '/login.html';
 }
 
@@ -155,7 +155,7 @@ async function handleAuthRoutes(req, res, pathname, ctx) {
             INSERT INTO schools (id, code, school_name, affiliation, attendance_cutoff_hour, timezone, created_at, updated_at)
             VALUES (?, 'st-xavier', ?, 'CBSE · Affiliation', 18, 'Asia/Kolkata', ?, ?)
           `).run(DEFAULT_SCHOOL_ID, schoolName, nowIso, nowIso);
-          seedNewTenantBaseline(db, DEFAULT_SCHOOL_ID, { includeStarterClasses: true });
+          seedNewTenantBaseline(db, DEFAULT_SCHOOL_ID, { includeStarterClasses: false });
         } else {
           db.prepare('UPDATE schools SET school_name = ?, updated_at = ? WHERE id = ?').run(schoolName, nowIso, DEFAULT_SCHOOL_ID);
         }
@@ -207,7 +207,7 @@ async function handleAuthRoutes(req, res, pathname, ctx) {
     const empId = sanitizeText(body.empId || 'EMP-1001', 30).toUpperCase();
     const email = sanitizeText(body.email, 120).toLowerCase();
     const password = String(body.password ?? '');
-    const includeDemoData = Boolean(body.includeDemoData);
+    const includeDemoData = false;
 
     if (!schoolName || schoolName.length < 3) {
       return sendJson(res, 400, { error: 'Valid School Name (at least 3 characters) is required.' });
@@ -254,7 +254,7 @@ async function handleAuthRoutes(req, res, pathname, ctx) {
             emailDomain
           });
         } else {
-          seedNewTenantBaseline(db, schoolId, { includeStarterClasses: true });
+          seedNewTenantBaseline(db, schoolId, { includeStarterClasses: false });
         }
 
         db.prepare(`

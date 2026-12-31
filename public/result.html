@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html class="light" lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>VidyaOS — Student Result Portal</title>
+  <link rel="icon" type="image/svg+xml" href="icons/vidyaos-crest.svg">
+  <script src="js/theme-init.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/stitch-fixes.css">
+</head>
+<body class="bg-surface dark:bg-inverse-surface text-on-surface dark:text-slate-100 font-body antialiased min-h-screen flex flex-col">
+
+  <!-- Header -->
+  <header class="bg-white dark:bg-slate-900 border-b border-outline-variant/30 dark:border-slate-800 shadow-sm px-4 sm:px-6 h-16 flex items-center justify-between print:hidden">
+    <div class="flex items-center gap-3 min-w-0">
+      <img src="icons/vidyaos-crest.svg" alt="School Crest" class="w-9 h-9 rounded-lg bg-white border border-slate-200 p-0.5 shrink-0">
+      <div class="min-w-0">
+        <div id="portalSchoolName" class="text-sm font-bold font-headline text-primary dark:text-primary-fixed truncate">VidyaOS School ERP</div>
+        <div class="text-[11px] text-on-surface-variant dark:text-slate-400 truncate">Student Result Access Portal</div>
+      </div>
+    </div>
+    <div class="flex items-center gap-2.5 shrink-0">
+      <a href="login.html" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-primary dark:text-primary-fixed border border-primary/30 hover:bg-indigo-50 dark:hover:bg-indigo-950/40">
+        Staff / Admin Login
+      </a>
+    </div>
+  </header>
+
+  <main class="flex-1 w-full max-w-4xl mx-auto p-4 sm:p-6 space-y-6">
+    <!-- Search Card -->
+    <section class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-outline-variant/30 dark:border-slate-800 p-5 sm:p-6 print:hidden">
+      <div class="mb-4">
+        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-primary dark:bg-indigo-950 dark:text-primary-fixed mb-2">Published Results Only</span>
+        <h1 class="text-2xl font-bold font-headline text-on-surface dark:text-white tracking-tight">Check Student Result</h1>
+        <p class="text-sm text-on-surface-variant dark:text-slate-400 mt-0.5">Enter Student ID / Admission Number (e.g. <span class="font-mono font-semibold">ADM-2026-001</span>) to view published exam marksheet.</p>
+      </div>
+
+      <form id="resultSearchForm" class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+        <div class="sm:col-span-5">
+          <label for="admNoInput" class="block text-xs font-semibold uppercase tracking-wider text-on-surface-variant dark:text-slate-400 mb-1.5">Student ID / Admission No</label>
+          <input id="admNoInput" type="text" required autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" placeholder="ADM-2026-001" class="w-full px-3.5 py-2.5 text-sm font-mono uppercase rounded-lg bg-surface-container-low dark:bg-slate-950 border border-outline-variant/50 dark:border-slate-700 text-on-surface dark:text-white">
+        </div>
+        <div class="sm:col-span-3">
+          <label for="termSelect" class="block text-xs font-semibold uppercase tracking-wider text-on-surface-variant dark:text-slate-400 mb-1.5">Exam Term</label>
+          <select id="termSelect" class="w-full px-3 py-2.5 text-sm rounded-lg bg-surface-container-low dark:bg-slate-950 border border-outline-variant/50 dark:border-slate-700 text-on-surface dark:text-white">
+            <option value="ALL">All Published Terms</option>
+          </select>
+        </div>
+        <div class="sm:col-span-2">
+          <label for="sessionSelect" class="block text-xs font-semibold uppercase tracking-wider text-on-surface-variant dark:text-slate-400 mb-1.5">Session</label>
+          <select id="sessionSelect" class="w-full px-3 py-2.5 text-sm rounded-lg bg-surface-container-low dark:bg-slate-950 border border-outline-variant/50 dark:border-slate-700 text-on-surface dark:text-white"></select>
+        </div>
+        <div class="sm:col-span-2">
+          <button id="searchBtn" type="submit" class="w-full px-4 py-2.5 rounded-lg text-sm font-semibold bg-primary text-white hover:bg-primary-dim shadow-sm">
+            Get Result
+          </button>
+        </div>
+      </form>
+
+      <div id="schoolCodeRow" class="hidden mt-3 max-w-xs">
+        <label for="schoolCodeInput" class="block text-xs font-semibold text-on-surface-variant dark:text-slate-400 mb-1">School Code (optional)</label>
+        <input id="schoolCodeInput" type="text" placeholder="e.g. st-xavier" class="w-full px-3 py-1.5 text-xs font-mono rounded-lg bg-surface-container-low dark:bg-slate-950 border border-outline-variant/50 dark:border-slate-700 text-on-surface dark:text-white">
+      </div>
+    </section>
+
+    <!-- Status / Error Message -->
+    <div id="resultStatus" class="hidden rounded-xl border px-4 py-3 text-sm font-medium"></div>
+
+    <!-- Marksheet Output -->
+    <section id="resultContainer" class="hidden space-y-5">
+      <div class="flex items-center justify-between print:hidden">
+        <h2 class="text-sm font-semibold text-on-surface-variant dark:text-slate-400 uppercase tracking-wider">Official Marksheet Preview</h2>
+        <button id="printBtn" type="button" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 dark:bg-white text-white dark:text-slate-900 hover:opacity-90">
+          Print Marksheet
+        </button>
+      </div>
+      <div id="marksheetOutput" class="space-y-5"></div>
+    </section>
+  </main>
+
+  <footer class="py-4 text-center text-xs text-on-surface-variant dark:text-slate-500 print:hidden">
+    Powered by VidyaOS · Only Principal-published results are visible on this portal.
+  </footer>
+
+  <script src="js/security.js"></script>
+  <script src="js/result.js"></script>
+</body>
+</html>

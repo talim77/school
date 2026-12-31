@@ -383,11 +383,119 @@
       tbody.appendChild(emptyTr);
     }
 
+    function getClassSubjectStatus(clsId) {
+      var mappedIds = (overviewData && overviewData.classSubjects && Array.isArray(overviewData.classSubjects[clsId]))
+        ? overviewData.classSubjects[clsId]
+        : [];
+      var allSubs = (overviewData && Array.isArray(overviewData.subjects)) ? overviewData.subjects : [];
+      var subMap = new Map(allSubs.map(function (s) { return [s.id, s]; }));
+      var allocs = (overviewData && Array.isArray(overviewData.allocations)) ? overviewData.allocations : [];
+
+      var assignedSubIds = new Set();
+      var fullDaySessions = 0;
+      var WEEKDAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+      var dayCoverageBySession = new Map();
+
+      allocs.forEach(function (a) {
+        if (a.class_id !== clsId) return;
+        assignedSubIds.add(a.subject_id);
+        if (!dayCoverageBySession.has(a.session_number)) dayCoverageBySession.set(a.session_number, new Set());
+        var ds = dayCoverageBySession.get(a.session_number);
+        if (a.day_of_week === 'MON-SAT') {
+          WEEKDAYS.forEach(function (d) { ds.add(d); });
+        } else {
+          ds.add(a.day_of_week);
+        }
+      });
+
+      for (var sn = 1; sn <= SESSION_COUNT; sn++) {
+        var covered = dayCoverageBySession.get(sn);
+        if (covered && covered.size >= 6) fullDaySessions++;
+      }
+
+      var pendingSubjects = mappedIds
+        .filter(function (sid) { return !assignedSubIds.has(sid) && subMap.has(sid); })
+        .map(function (sid) { return subMap.get(sid); });
+
+      return {
+        pendingSubjects: pendingSubjects,
+        allSessionsFilled: SESSION_COUNT > 0 && fullDaySessions >= SESSION_COUNT,
+        freeSessions: Math.max(0, SESSION_COUNT - fullDaySessions)
+      };
+    }
+
+    function openPendingSubjectsModal(cls, info) {
+      var dlg = document.getElementById('pendingSubjectsDialog');
+      if (!dlg) return;
+      document.getElementById('pendingSubTitle').textContent = cls.display_name + ' — Pending Subjects';
+      document.getElementById('pendingSubSubtitle').textContent = info.allSessionsFilled
+        ? ('All ' + SESSION_COUNT + ' sessions (6 days) are filled, but ' + info.pendingSubjects.length + ' subject(s) are still unassigned.')
+        : (info.pendingSubjects.length + ' mapped subject(s) not assigned yet · ' + info.freeSessions + ' session(s) still open.');
+
+      var alertEl = document.getElementById('pendingSubAlert');
+      alertEl.classList.remove('hidden');
+      if (info.allSessionsFilled) {
+        alertEl.className = 'rounded-lg px-3 py-2 text-xs font-semibold bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-200 border border-rose-200 dark:border-rose-800';
+        alertEl.textContent = 'All sessions (MON–SAT) are assigned! Remove/adjust a session or add a period to assign these pending subjects.';
+      } else {
+        alertEl.className = 'rounded-lg px-3 py-2 text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700';
+        alertEl.textContent = 'These subjects are mapped to ' + cls.display_name + ' and still need a session slot.';
+      }
+
+      var listEl = document.getElementById('pendingSubList');
+      S.clearNode(listEl);
+      info.pendingSubjects.forEach(function (sub) {
+        listEl.appendChild(S.el('span', 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border ' + (
+          info.allSessionsFilled
+            ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200 border-rose-300 dark:border-rose-800'
+            : 'bg-surface-container-low dark:bg-slate-800 text-on-surface dark:text-slate-200 border-outline-variant/50 dark:border-slate-700'
+        ), sub.name + ' (' + sub.code + ')'));
+      });
+
+      var closeFn = function () { dlg.close(); };
+      document.getElementById('closePendingSubBtn').onclick = closeFn;
+      document.getElementById('okPendingSubBtn').onclick = closeFn;
+      dlg.showModal();
+    }
+
     classes.forEach(function (cls) {
-      var tr = S.el('tr', 'hover:bg-surface-container-low/30 dark:hover:bg-slate-800/20');
+      var classMappedList = (overviewData && overviewData.classSubjects && Array.isArray(overviewData.classSubjects[cls.id]))
+        ? overviewData.classSubjects[cls.id]
+        : [];
+      var hasNoSubjects = classMappedList.length === 0;
+      var tr = S.el('tr', hasNoSubjects ? 'matrix-row-locked' : 'hover:bg-surface-container-low/30 dark:hover:bg-slate-800/20');
       var rowTd = S.el('th', 'py-2 px-3 border-r border-outline-variant/30 dark:border-slate-800 sticky left-0 bg-white dark:bg-slate-900 z-[5] align-middle text-left');
       rowTd.scope = 'row';
-      rowTd.appendChild(S.el('div', 'text-xs font-bold text-on-surface dark:text-white whitespace-nowrap', cls.display_name));
+      var titleRow = S.el('div', 'flex items-center justify-between gap-2');
+      titleRow.appendChild(S.el('div', 'text-xs font-bold whitespace-nowrap ' + (hasNoSubjects ? 'text-slate-400' : 'text-on-surface dark:text-white'), cls.display_name));
+
+      var subStatus = getClassSubjectStatus(cls.id);
+      if (hasNoSubjects) {
+        var noSubBadge = S.el('span', 'text-[10px] font-semibold px-1.5 py-0.5 rounded shrink-0 matrix-nosub-badge', 'No Subjects');
+        noSubBadge.title = 'Assign subjects to ' + cls.display_name + ' first in Classes, Subjects & Sessions.';
+        titleRow.appendChild(noSubBadge);
+      } else if (subStatus.pendingSubjects.length > 0) {
+        var isAlert = subStatus.allSessionsFilled;
+        var iconBtn = S.el(
+          'button',
+          'w-5 h-5 rounded-full inline-flex items-center justify-center text-[11px] font-extrabold shrink-0 transition-transform hover:scale-110 ' + (isAlert ? 'matrix-icon-alert' : 'matrix-icon-info'),
+          isAlert ? '!' : 'i'
+        );
+        iconBtn.type = 'button';
+        iconBtn.title = isAlert
+          ? ('All sessions filled! ' + subStatus.pendingSubjects.length + ' pending subject(s) — click to view')
+          : (subStatus.pendingSubjects.length + ' subject(s) pending — click to view');
+        iconBtn.setAttribute('aria-label', iconBtn.title);
+        iconBtn.addEventListener('click', (function (cObj, info) {
+          return function (ev) {
+            ev.stopPropagation();
+            openPendingSubjectsModal(cObj, info);
+          };
+        })(cls, subStatus));
+        titleRow.appendChild(iconBtn);
+      }
+
+      rowTd.appendChild(titleRow);
       rowTd.appendChild(S.el('div', 'text-[10.5px] font-normal text-on-surface-variant dark:text-slate-400 truncate max-w-[155px]', cls.room || ''));
       tr.appendChild(rowTd);
 
@@ -396,10 +504,13 @@
         var grp = groupClassSession(cls.id, s);
 
         if (grp.state === 'free') {
-          var freeBtn = S.el('button', 'w-full py-2.5 px-1.5 rounded-lg border border-dashed border-outline-variant/50 dark:border-slate-700 text-on-surface-variant/60 dark:text-slate-500 text-[11px] font-medium transition-colors ' + (editable ? 'hover:border-primary/60 hover:bg-primary-container/15 hover:text-primary dark:hover:text-primary-fixed' : 'cursor-default'), 'Free');
+          var cellDisabled = !editable || hasNoSubjects;
+          var freeBtn = S.el('button', 'w-full py-2.5 px-1.5 rounded-lg border border-dashed border-outline-variant/50 dark:border-slate-700 text-on-surface-variant/60 dark:text-slate-500 text-[11px] font-medium transition-colors ' + (!cellDisabled ? 'hover:border-primary/60 hover:bg-primary-container/15 hover:text-primary dark:hover:text-primary-fixed' : 'cursor-not-allowed'), hasNoSubjects ? 'Locked' : 'Free');
           freeBtn.type = 'button';
-          freeBtn.disabled = !editable;
-          if (editable) {
+          freeBtn.disabled = cellDisabled;
+          if (hasNoSubjects) {
+            freeBtn.title = 'Assign subjects to ' + cls.display_name + ' first in Classes, Subjects & Sessions.';
+          } else if (editable) {
             freeBtn.addEventListener('click', (function (cid, sn) {
               return function () {
                 openSlotEditor({ lockMode: 'class', classId: cid, sessionNumber: sn, pattern: 'ALL', singleDay: 'MON' });
@@ -721,6 +832,12 @@
 
     var readOnlyBadge = document.getElementById('readOnlyBadge');
     if (readOnlyBadge) readOnlyBadge.classList.toggle('hidden', canEdit());
+    var hintEl = document.getElementById('boardHintText');
+    if (hintEl) {
+      hintEl.textContent = canEdit()
+        ? 'Click any cell to assign, edit, or split into Mon–Wed / Thu–Sat'
+        : 'View-only schedule — contact Principal to make changes';
+    }
 
     document.getElementById('viewBySelect').value = currentMode;
     populateHighlightDropdown();
@@ -807,43 +924,72 @@
       document.getElementById('slotModalSubtitle').textContent = (times[opts.sessionNumber] || '') + ' · Keep All 6 Days or split Mon–Wed / Thu–Sat';
     }
 
-    // Populate Subject dropdown (group class-assigned subjects first if configured)
+    // Populate Subject dropdown — ONLY subjects assigned to this class are active; others are disabled in gray
     var subSel = document.getElementById('modalSubjectSelect');
     S.clearNode(subSel);
     var classSubMap = (overviewData && overviewData.classSubjects) || {};
     var assignedIds = modalState.classId && Array.isArray(classSubMap[modalState.classId])
       ? new Set(classSubMap[modalState.classId])
-      : null;
-    if (assignedIds && assignedIds.size > 0) {
-      var activeCls = classes.find(function (c) { return c.id === modalState.classId; });
-      var gAssigned = document.createElement('optgroup');
-      gAssigned.label = 'Assigned to ' + (activeCls ? activeCls.display_name : 'Class');
-      var gOther = document.createElement('optgroup');
-      gOther.label = 'Other School Subjects';
-      subjects.forEach(function (sub) {
-        var opt = S.el('option', '', sub.name + ' (' + sub.code + ')');
-        opt.value = sub.id;
-        if (sub.id === modalState.subjectId) opt.selected = true;
-        if (assignedIds.has(sub.id)) gAssigned.appendChild(opt);
-        else gOther.appendChild(opt);
-      });
-      if (gAssigned.children.length > 0) subSel.appendChild(gAssigned);
-      if (gOther.children.length > 0) subSel.appendChild(gOther);
-    } else {
-      subjects.forEach(function (sub) {
-        var opt = S.el('option', '', sub.name + ' (' + sub.code + ')');
-        opt.value = sub.id;
-        if (sub.id === modalState.subjectId) opt.selected = true;
-        subSel.appendChild(opt);
-      });
-    }
+      : new Set();
 
-    // Populate Class dropdown (Subject mode)
+    var activeCls = classes.find(function (c) { return c.id === modalState.classId; });
+    var gAssigned = document.createElement('optgroup');
+    gAssigned.label = 'Assigned to ' + (activeCls ? activeCls.display_name : 'Class');
+    var gOther = document.createElement('optgroup');
+    gOther.label = 'Not Assigned (Inactive — Assign in Setup first)';
+
+    // Map subjects already assigned in OTHER sessions for this class
+    var usedSubjectSessions = new Map();
+    var allAllocs = (overviewData && Array.isArray(overviewData.allocations)) ? overviewData.allocations : [];
+    allAllocs.forEach(function (a) {
+      if (a.class_id === modalState.classId && Number(a.session_number) !== Number(modalState.sessionNumber)) {
+        if (!usedSubjectSessions.has(a.subject_id)) {
+          usedSubjectSessions.set(a.subject_id, 'S' + a.session_number);
+        }
+      }
+    });
+
+    var firstAvailableId = '';
+    subjects.forEach(function (sub) {
+      var isAssigned = assignedIds.has(sub.id);
+      var usedIn = isAssigned ? usedSubjectSessions.get(sub.id) : null;
+      var suffix = !isAssigned ? ' — Not assigned' : (usedIn ? (' — Assigned (' + usedIn + ')') : '');
+      var opt = S.el('option', '', sub.name + ' (' + sub.code + ')' + suffix);
+      opt.value = sub.id;
+      if (isAssigned && !usedIn) {
+        if (!firstAvailableId) firstAvailableId = sub.id;
+        if (sub.id === modalState.subjectId) opt.selected = true;
+        gAssigned.appendChild(opt);
+      } else if (isAssigned && usedIn) {
+        opt.disabled = true;
+        opt.className = 'matrix-opt-disabled';
+        gAssigned.appendChild(opt);
+      } else {
+        opt.disabled = true;
+        opt.className = 'matrix-opt-disabled';
+        gOther.appendChild(opt);
+      }
+    });
+
+    if (firstAvailableId && (!assignedIds.has(modalState.subjectId) || usedSubjectSessions.has(modalState.subjectId))) {
+      modalState.subjectId = firstAvailableId;
+    }
+    if (gAssigned.children.length > 0) subSel.appendChild(gAssigned);
+    if (gOther.children.length > 0) subSel.appendChild(gOther);
+    if (firstAvailableId) subSel.value = modalState.subjectId;
+
+    // Populate Class dropdown (Subject mode) — disable classes without this subject mapped
     var clsSel = document.getElementById('modalClassSelect');
     S.clearNode(clsSel);
     classes.forEach(function (c) {
-      var opt = S.el('option', '', c.display_name + (c.room ? ' · ' + c.room.split('·')[0].trim() : ''));
+      var cSubs = Array.isArray(classSubMap[c.id]) ? classSubMap[c.id] : [];
+      var cHasSubject = modalState.lockMode !== 'subject' || cSubs.includes(modalState.subjectId);
+      var opt = S.el('option', '', c.display_name + (c.room ? ' · ' + c.room.split('·')[0].trim() : '') + (cHasSubject ? '' : ' — Subject not assigned'));
       opt.value = c.id;
+      if (!cHasSubject) {
+        opt.disabled = true;
+        opt.className = 'matrix-opt-disabled';
+      }
       if (c.id === modalState.classId) opt.selected = true;
       clsSel.appendChild(opt);
     });
@@ -950,15 +1096,25 @@
       // Pick a Teacher (for locked Class + Subject)
       var subObj = getSubjects().find(function (s) { return s.id === modalState.subjectId; });
       var subNameLower = subObj ? subObj.name.toLowerCase() : '';
+      var sameClassTeacherSession = new Map();
+      ((overviewData && overviewData.allocations) || []).forEach(function (a) {
+        if (a.class_id === modalState.classId && Number(a.session_number) !== Number(modalState.sessionNumber)) {
+          if (!sameClassTeacherSession.has(a.teacher_emp_id)) {
+            sameClassTeacherSession.set(a.teacher_emp_id, 'S' + a.session_number);
+          }
+        }
+      });
+
       var teachers = getTeachers().filter(function (t) {
         if (search && !t.name.toLowerCase().includes(search) && !(t.specialty_subject || '').toLowerCase().includes(search) && !t.emp_id.toLowerCase().includes(search)) return false;
         var conflict = getTeacherConflict(t.emp_id, modalState.sessionNumber, weekdays, modalState.classId);
-        if (freeOnly && conflict) return false;
+        var inSameClass = sameClassTeacherSession.has(t.emp_id);
+        if (freeOnly && (conflict || inSameClass)) return false;
         return true;
       });
       teachers.sort(function (a, b) {
-        var aFree = !getTeacherConflict(a.emp_id, modalState.sessionNumber, weekdays, modalState.classId);
-        var bFree = !getTeacherConflict(b.emp_id, modalState.sessionNumber, weekdays, modalState.classId);
+        var aFree = !getTeacherConflict(a.emp_id, modalState.sessionNumber, weekdays, modalState.classId) && !sameClassTeacherSession.has(a.emp_id);
+        var bFree = !getTeacherConflict(b.emp_id, modalState.sessionNumber, weekdays, modalState.classId) && !sameClassTeacherSession.has(b.emp_id);
         if (aFree !== bFree) return aFree ? -1 : 1;
         var aMatch = Boolean(subNameLower && (a.specialty_subject || '').toLowerCase() === subNameLower);
         var bMatch = Boolean(subNameLower && (b.specialty_subject || '').toLowerCase() === subNameLower);
@@ -972,7 +1128,8 @@
       }
       teachers.forEach(function (t) {
         var conflict = getTeacherConflict(t.emp_id, modalState.sessionNumber, weekdays, modalState.classId);
-        var isBusy = Boolean(conflict);
+        var inSameClassAt = sameClassTeacherSession.get(t.emp_id) || '';
+        var isBusy = Boolean(conflict) || Boolean(inSameClassAt);
         var isSelected = modalState.teacherEmpId === t.emp_id;
         var isMatch = !isBusy && Boolean(subNameLower && (t.specialty_subject || '').toLowerCase() === subNameLower);
 
@@ -980,7 +1137,7 @@
           isSelected
             ? 'bg-primary/15 dark:bg-primary/30 border-primary ring-1 ring-primary'
             : (isBusy
-              ? 'bg-rose-50/50 dark:bg-rose-950/25 border-rose-200 dark:border-rose-900/60 opacity-80 cursor-not-allowed'
+              ? 'bg-rose-50/50 dark:bg-rose-950/25 border-rose-200 dark:border-rose-900/60 opacity-75 cursor-not-allowed'
               : 'bg-surface-container-low dark:bg-slate-950 border-outline-variant/40 dark:border-slate-700 hover:border-primary/60')
         ));
         btn.type = 'button';
@@ -989,8 +1146,11 @@
         left.appendChild(S.el('div', 'font-semibold truncate text-on-surface dark:text-white', t.name + (isMatch ? ' ★' : '')));
         left.appendChild(S.el('div', 'text-[10.5px] text-on-surface-variant dark:text-slate-400 truncate', (t.specialty_subject || 'General') + ' · Load ' + (t.weeklyLoad || 0) + '/' + MAX_WEEKLY_SLOTS));
         btn.appendChild(left);
-        if (isBusy) {
+        if (conflict) {
           btn.appendChild(S.el('span', 'px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950/60 text-error dark:text-rose-300 text-[10px] font-semibold shrink-0', conflict.alloc.class_name + ' (' + conflict.day + ')'));
+        } else if (inSameClassAt) {
+          var badge = S.el('span', 'px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0 matrix-nosub-badge', 'Assigned (' + inSameClassAt + ')');
+          btn.appendChild(badge);
         } else {
           btn.appendChild(S.el('span', 'px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 text-[10px] font-semibold shrink-0', 'Free'));
         }
@@ -1177,16 +1337,20 @@
   }
 
   async function init() {
-    var session = await App.initProtectedPage('academic', ['admin', 'staff']);
+    var session = await App.initProtectedPage('academic', ['admin', 'staff', 'teacher']);
     if (!session) return;
 
     if (session.user.role === 'staff' && !session.user.permissions?.academic?.view) {
       App.showToast('You do not have permission to view the Academic Matrix.', true);
-      window.location.href = App.url('/staff-dashboard.html');
+      window.location.href = App.url('/students.html');
       return;
     }
 
     readInitialQueryParams();
+    // Auto-highlight logged-in Teacher's own schedule (view-only, full filter options available)
+    if (session.user.role === 'teacher' && !highlightTeacherEmpId) {
+      highlightTeacherEmpId = session.user.empId || '';
+    }
     wireEvents();
     await loadOverview();
   }

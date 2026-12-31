@@ -69,26 +69,46 @@ async function handleMarksRoutes(req, res, pathname, ctx) {
     const user = session.user;
     const ay = session.academicYear || getActiveAcademicYear(db, schoolId);
     const accessibleClasses = getAccessibleClasses(db, schoolId, user);
-    const subjects = db.prepare('SELECT id, name, code FROM subjects WHERE school_id = ? ORDER BY name ASC').all(schoolId);
+    const urlObj = new URL(req.url, 'http://localhost');
 
-    if (accessibleClasses.length === 0 || subjects.length === 0) {
+    if (accessibleClasses.length === 0) {
       return sendJson(res, 200, {
         academicYear: ay,
         classes: accessibleClasses,
-        subjects,
+        subjects: [],
         terms: Object.values(EXAM_TERMS),
         workspace: null
       });
     }
 
-    const urlObj = new URL(req.url, 'http://localhost');
     const classId = sanitizeText(urlObj.searchParams.get('classId') || accessibleClasses[0].id, 40);
     if (!hasTeacherClassAccess(user, classId)) {
       return sendJson(res, 403, { error: 'Forbidden: Class is not assigned to your profile' });
     }
 
+    // ONLY return subjects assigned to this specific class (class_subjects mapping)!
+    const subjects = db.prepare(`
+      SELECT s.id, s.name, s.code
+      FROM subjects s
+      JOIN class_subjects cs ON cs.subject_id = s.id AND cs.school_id = s.school_id
+      WHERE s.school_id = ? AND cs.class_id = ?
+      ORDER BY s.name ASC
+    `).all(schoolId, classId);
+
+    if (subjects.length === 0) {
+      return sendJson(res, 200, {
+        academicYear: ay,
+        classes: accessibleClasses,
+        subjects: [],
+        terms: Object.values(EXAM_TERMS),
+        workspace: null
+      });
+    }
+
+    const requestedSubId = sanitizeText(urlObj.searchParams.get('subjectId') || '', 40);
+    const validSub = subjects.find((s) => s.id === requestedSubId);
     const defaultSub = subjects.find((s) => s.name.toLowerCase() === String(user.specialtySubject || '').toLowerCase()) || subjects[0];
-    const subjectId = sanitizeText(urlObj.searchParams.get('subjectId') || defaultSub.id, 40);
+    const subjectId = validSub ? validSub.id : defaultSub.id;
     const termCode = sanitizeText(urlObj.searchParams.get('term') || 'Mid-Term', 30);
     const term = EXAM_TERMS[termCode] || EXAM_TERMS['Mid-Term'];
 
@@ -142,6 +162,7 @@ async function handleMarksRoutes(req, res, pathname, ctx) {
       classes: accessibleClasses,
       subjects,
       terms: Object.values(EXAM_TERMS),
+      isAdmin: user.role === 'admin',
       workspace: {
         classInfo: cls,
         subject: sub,
@@ -149,6 +170,7 @@ async function handleMarksRoutes(req, res, pathname, ctx) {
         workflowStatus,
         editable,
         subjectAllowed,
+        isAdmin: user.role === 'admin',
         roster
       }
     });
@@ -325,6 +347,131 @@ async function handleMarksRoutes(req, res, pathname, ctx) {
     }
 
     return sendJson(res, 200, result);
+  }
+
+  // POST /api/marks/publish — Direct Admin publish (saves entries if provided, then marks Published immediately)
+  if (req.method === 'POST' && pathname === '/api/marks/publish') {
+    if (!requireAuth(req, res, ctx)) return true;
+    if (!requireRole(res, session.user, ['admin'])) return true;
+
+    const schoolId = session.schoolId;
+    const user = session.user;
+    const body = await readJsonBody(req);
+    const ay = session.academicYear || getActiveAcademicYear(db, schoolId);
+    const classId = sanitizeText(body.classId, 40);
+    const subjectId = sanitizeText(body.subjectId, 40);
+    const termCode = sanitizeText(body.term || 'Mid-Term', 30);
+    const term = EXAM_TERMS[termCode];
+    const entries = Array.isArray(body.entries) ? body.entries : [];
+
+    if (!classId || !subjectId || !term) {
+      return sendJson(res, 400, { error: 'Valid Class, Subject, and Exam Term are required.' });
+    }
+    const cls = db.prepare('SELECT id, display_name FROM classes WHERE id = ? AND school_id = ?').get(classId, schoolId);
+    const sub = db.prepare('SELECT id, name FROM subjects WHERE id = ? AND school_id = ?').get(subjectId, schoolId);
+    if (!cls || !sub) {
+      return sendJson(res, 404, { error: 'Class or Subject not found' });
+    }
+
+    let result;
+    try {
+      result = runInTransaction(db, () => {
+        const classStudents = db.prepare(`
+          SELECT id, name FROM students WHERE school_id = ? AND class_id = ? AND academic_year = ? AND status = 'Active'
+        `).all(schoolId, classId, ay);
+        if (classStudents.length === 0) {
+          throw Object.assign(new Error('No active students in this class to publish marks for.'), { statusCode: 400 });
+        }
+        const validStudentIds = new Set(classStudents.map((s) => s.id));
+        const nowIso = new Date().toISOString();
+
+        if (entries.length > 0) {
+          const upsertStmt = db.prepare(`
+            INSERT INTO exam_marks (
+              id, school_id, academic_year, class_id, subject_id, exam_term, student_id,
+              theory_marks, practical_marks, is_absent, remark, entered_by_emp_id, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(school_id, academic_year, class_id, subject_id, exam_term, student_id)
+            DO UPDATE SET theory_marks = excluded.theory_marks, practical_marks = excluded.practical_marks,
+                          is_absent = excluded.is_absent, remark = excluded.remark,
+                          entered_by_emp_id = excluded.entered_by_emp_id, updated_at = excluded.updated_at
+          `);
+          for (const item of entries) {
+            const studentId = sanitizeText(item.studentId, 40);
+            if (!validStudentIds.has(studentId)) continue;
+            const isAbsent = Boolean(item.isAbsent);
+            const theoryMarks = isAbsent ? null : parseNullableInt(item.theoryMarks);
+            const practicalMarks = isAbsent ? null : parseNullableInt(item.practicalMarks);
+            if (!isAbsent) {
+              if (Number.isNaN(theoryMarks) || (theoryMarks !== null && (theoryMarks < 0 || theoryMarks > term.maxTheory))) {
+                throw Object.assign(new Error(`Theory marks must be an integer between 0 and ${term.maxTheory}.`), { statusCode: 400 });
+              }
+              if (Number.isNaN(practicalMarks) || (practicalMarks !== null && (practicalMarks < 0 || practicalMarks > term.maxPractical))) {
+                throw Object.assign(new Error(`Practical marks must be an integer between 0 and ${term.maxPractical}.`), { statusCode: 400 });
+              }
+            }
+            upsertStmt.run(
+              'mrk_' + generateRandomHex(8), schoolId, ay, classId, subjectId, term.code, studentId,
+              theoryMarks, practicalMarks, isAbsent ? 1 : 0, sanitizeText(item.remark || '', 140), user.empId, nowIso
+            );
+          }
+        }
+
+        const allSaved = db.prepare(`
+          SELECT student_id, theory_marks, practical_marks, is_absent
+          FROM exam_marks
+          WHERE school_id = ? AND academic_year = ? AND class_id = ? AND subject_id = ? AND exam_term = ?
+        `).all(schoolId, ay, classId, subjectId, term.code);
+        const savedMap = new Map(allSaved.map((r) => [r.student_id, r]));
+        let pendingCount = 0;
+        for (const stu of classStudents) {
+          const rec = savedMap.get(stu.id);
+          if (!rec || (!rec.is_absent && (rec.theory_marks === null || rec.practical_marks === null))) {
+            pendingCount += 1;
+          }
+        }
+        if (pendingCount > 0) {
+          throw Object.assign(new Error(`${pendingCount} student(s) still have pending marks. Complete or mark Absent before publishing.`), { statusCode: 400 });
+        }
+
+        db.prepare(`
+          INSERT INTO exam_submissions (id, school_id, academic_year, class_id, subject_id, exam_term, status, submitted_by_emp_id, approval_id, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, 'Published', ?, '', ?)
+          ON CONFLICT(school_id, academic_year, class_id, subject_id, exam_term)
+          DO UPDATE SET status = 'Published', submitted_by_emp_id = excluded.submitted_by_emp_id, updated_at = excluded.updated_at
+        `).run('subm_' + generateRandomHex(8), schoolId, ay, classId, subjectId, term.code, user.empId, nowIso);
+
+        recordAuditLog(db, req, user, 'MARKS_PUBLISHED', `${cls.display_name} · ${sub.name}`, `${term.code} (${classStudents.length} students)`, schoolId);
+        return { published: true, workflowStatus: 'Published', students: classStudents.length };
+      }, { immediate: true });
+    } catch (err) {
+      return sendJson(res, err.statusCode || 500, { error: err.message || 'Publish failed' });
+    }
+
+    return sendJson(res, 200, result);
+  }
+
+  // POST /api/marks/reopen — Admin reopens Published/Submitted marks back to Draft
+  if (req.method === 'POST' && pathname === '/api/marks/reopen') {
+    if (!requireAuth(req, res, ctx)) return true;
+    if (!requireRole(res, session.user, ['admin'])) return true;
+
+    const schoolId = session.schoolId;
+    const user = session.user;
+    const body = await readJsonBody(req);
+    const ay = session.academicYear || getActiveAcademicYear(db, schoolId);
+    const classId = sanitizeText(body.classId, 40);
+    const subjectId = sanitizeText(body.subjectId, 40);
+    const termCode = sanitizeText(body.term || 'Mid-Term', 30);
+
+    const nowIso = new Date().toISOString();
+    db.prepare(`
+      UPDATE exam_submissions SET status = 'Draft', updated_at = ?
+      WHERE school_id = ? AND academic_year = ? AND class_id = ? AND subject_id = ? AND exam_term = ?
+    `).run(nowIso, schoolId, ay, classId, subjectId, termCode);
+
+    recordAuditLog(db, req, user, 'MARKS_REOPENED', `${classId} · ${subjectId}`, termCode, schoolId);
+    return sendJson(res, 200, { reopened: true, workflowStatus: 'Draft' });
   }
 
   return false;

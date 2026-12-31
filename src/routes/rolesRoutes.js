@@ -52,6 +52,19 @@ function normalizeStaffPermissions(input) {
   };
 }
 
+function normalizeTeacherPermissions(input) {
+  const src = input && typeof input === 'object' ? input : {};
+  const t = src.teacher && typeof src.teacher === 'object' ? src.teacher : src;
+  return {
+    teacher: {
+      manageAttendance: Boolean(t.manageAttendance),
+      viewClassFees: Boolean(t.viewClassFees),
+      promoteStudents: Boolean(t.promoteStudents),
+      directPromote: Boolean(t.promoteStudents && t.directPromote)
+    }
+  };
+}
+
 async function handleRolesRoutes(req, res, pathname, ctx) {
   const { db, session } = ctx;
 
@@ -115,7 +128,7 @@ async function handleRolesRoutes(req, res, pathname, ctx) {
 
         const permissions = role === 'staff'
           ? normalizeStaffPermissions(body.permissions || DEFAULT_STAFF_PERMISSIONS)
-          : {};
+          : normalizeTeacherPermissions(body.permissions || { manageAttendance: true, viewClassFees: false, promoteStudents: false, directPromote: false });
 
         db.prepare(`
           INSERT INTO users (
@@ -174,9 +187,10 @@ async function handleRolesRoutes(req, res, pathname, ctx) {
       const specialty = body.specialtySubject !== undefined
         ? sanitizeText(body.specialtySubject, 60)
         : target.specialty_subject;
-      db.prepare('UPDATE users SET assigned_classes_json = ?, specialty_subject = ? WHERE id = ? AND school_id = ?')
-        .run(JSON.stringify(classes), specialty, targetId, schoolId);
-      recordAuditLog(db, req, session.user, 'TEACHER_CLASSES_UPDATED', target.emp_id, `Assigned ${classes.length} class(es) & specialty "${specialty}" for ${target.name}`, schoolId);
+      const teacherPerms = normalizeTeacherPermissions(body.permissions || safeJsonParseLocal(target.permissions_json));
+      db.prepare('UPDATE users SET assigned_classes_json = ?, specialty_subject = ?, permissions_json = ? WHERE id = ? AND school_id = ?')
+        .run(JSON.stringify(classes), specialty, JSON.stringify(teacherPerms), targetId, schoolId);
+      recordAuditLog(db, req, session.user, 'TEACHER_CLASSES_UPDATED', target.emp_id, `Updated class scope (${classes.length}) & teacher permissions for ${target.name}`, schoolId);
     }
 
     const updated = sanitizeUser(db.prepare('SELECT * FROM users WHERE id = ? AND school_id = ?').get(targetId, schoolId));
@@ -246,7 +260,44 @@ async function handleRolesRoutes(req, res, pathname, ctx) {
     return sendJson(res, 200, { empId: target.emp_id, oneTimeInviteCode: inviteCode, inviteExpiresAt });
   }
 
+  // DELETE /api/users/:id — Permanently delete a Staff or Teacher account
+  const delMatch = pathname.match(/^\/api\/users\/([a-zA-Z0-9_-]+)$/);
+  if (req.method === 'DELETE' && delMatch) {
+    if (!requireAuth(req, res, ctx)) return true;
+    if (!requireRole(res, session.user, ['admin'])) return true;
+    const schoolId = session.schoolId;
+    const targetId = delMatch[1];
+
+    const target = db.prepare('SELECT * FROM users WHERE id = ? AND school_id = ?').get(targetId, schoolId);
+    if (!target) return sendJson(res, 404, { error: 'User not found' });
+    if (target.id === session.user.id) {
+      return sendJson(res, 400, { error: 'You cannot delete your own active Principal account.' });
+    }
+    if (target.role === 'admin') {
+      return sendJson(res, 400, { error: 'Principal (Admin) accounts cannot be deleted.' });
+    }
+
+    runInTransaction(db, () => {
+      // Unassign homeroom class teacher mapping & session allocations for deleted teacher
+      db.prepare("UPDATE classes SET class_teacher_emp_id = '' WHERE school_id = ? AND class_teacher_emp_id = ?")
+        .run(schoolId, target.emp_id);
+      db.prepare('DELETE FROM session_allocations WHERE school_id = ? AND teacher_emp_id = ?')
+        .run(schoolId, target.emp_id);
+      db.prepare('DELETE FROM sessions WHERE user_id = ? AND school_id = ?')
+        .run(targetId, schoolId);
+      db.prepare('DELETE FROM users WHERE id = ? AND school_id = ?')
+        .run(targetId, schoolId);
+      recordAuditLog(db, req, session.user, 'USER_DELETED', target.emp_id, `Deleted ${target.role} account for ${target.name}`, schoolId);
+    }, { immediate: true });
+
+    return sendJson(res, 200, { deleted: true, id: targetId, empId: target.emp_id, name: target.name });
+  }
+
   return false;
 }
 
-module.exports = { handleRolesRoutes, normalizeStaffPermissions };
+function safeJsonParseLocal(raw) {
+  try { return JSON.parse(raw || '{}') || {}; } catch { return {}; }
+}
+
+module.exports = { handleRolesRoutes, normalizeStaffPermissions, normalizeTeacherPermissions };

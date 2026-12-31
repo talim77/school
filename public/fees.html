@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';">
   <meta name="referrer" content="strict-origin-when-cross-origin">
-  <title>VidyaOS — Staff Fee Collection Counter</title>
+  <title>VidyaOS — Fee Due &amp; Collection</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="icons/vidyaos-crest.svg">
   <script src="js/theme-init.js"></script>
@@ -14,12 +14,14 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/stitch-fixes.css">
+  <link rel="stylesheet" href="css/fees-redesign.css">
 </head>
-<body class="bg-background dark:bg-inverse-surface text-on-background dark:text-slate-100 min-h-screen font-body antialiased">
+<body class="bg-background dark:bg-inverse-surface text-on-background dark:text-slate-100 min-h-screen font-body antialiased fees-page">
 
   <div id="sidebarBackdrop" class="fixed inset-0 bg-black/50 z-30 hidden lg:hidden"></div>
 
-  <aside id="appSidebar" class="fixed left-0 top-0 w-60 h-screen flex flex-col justify-between py-4 px-3 z-40 bg-on-primary-fixed dark:bg-slate-950 border-r border-outline-variant/30 dark:border-slate-800 shadow-md -translate-x-full lg:translate-x-0 transition-transform duration-200">
+  <aside id="appSidebar" class="fixed left-0 top-0 w-60 h-screen flex flex-col justify-between py-4 px-3 z-40 bg-on-primary-fixed dark:bg-slate-950 border-r border-outline-variant/30 dark:border-slate-800 shadow-md -translate-x-full lg:translate-x-0 transition-transform duration-200 no-print">
     <div class="flex flex-col gap-5 overflow-y-auto pr-1">
       <div class="flex items-center gap-3 px-2 pt-1">
         <img src="icons/vidyaos-crest.svg" alt="School Crest" class="w-10 h-10 rounded-lg bg-white p-0.5 shrink-0">
@@ -37,7 +39,7 @@
   </aside>
 
   <div class="lg:pl-60 flex flex-col min-h-screen">
-    <header class="sticky top-0 z-20 h-16 w-full bg-white dark:bg-slate-900 border-b border-outline-variant/30 dark:border-slate-800 shadow-sm flex items-center justify-between gap-3 px-4 sm:px-6">
+    <header class="sticky top-0 z-20 h-16 w-full bg-white dark:bg-slate-900 border-b border-outline-variant/30 dark:border-slate-800 shadow-sm flex items-center justify-between gap-3 px-4 sm:px-6 no-print">
       <div class="flex items-center gap-3 flex-1 min-w-0">
         <button id="mobileMenuBtn" type="button" aria-label="Open navigation menu" aria-expanded="false" aria-controls="appSidebar" class="lg:hidden p-2 rounded-lg text-on-surface-variant dark:text-slate-300 hover:bg-surface-container-low dark:hover:bg-slate-800">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 6h18v2H3V6zm0 5h18v2H3v-2zm0 5h18v2H3v-2z"/></svg>
@@ -63,135 +65,175 @@
       </div>
     </header>
 
-    <main class="flex-1 p-4 sm:p-6 space-y-6 max-w-[1440px] w-full mx-auto">
-      <!-- 1. Student Lookup & Summary Strip -->
-      <section class="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-outline-variant/30 dark:border-slate-800 p-5 space-y-4" aria-label="Student Lookup">
-        <search class="relative">
-          <label for="studentLookupInput" class="visually-hidden">Search student by Admission Number, Name, or Father Phone</label>
-          <input id="studentLookupInput" type="search" autocomplete="off" placeholder="Search by Admission No., Student Name, or Father Phone (e.g. ADM-2026-001 or Student-1)..." class="w-full px-4 py-3 rounded-lg bg-surface-container-low dark:bg-slate-950 text-on-surface dark:text-white text-sm border border-outline-variant/50 dark:border-slate-700">
-          <div id="studentSearchDropdown" class="hidden absolute left-0 right-0 mt-1 rounded-lg bg-white dark:bg-slate-900 border border-outline-variant/50 dark:border-slate-700 shadow-lg divide-y divide-outline-variant/20 z-30 max-h-60 overflow-y-auto"></div>
-        </search>
+    <main class="flex-1 p-4 sm:p-6 space-y-5 max-w-[1480px] w-full mx-auto">
+      <!-- Page Heading -->
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <div class="fp-eyebrow">VIDYAOS / FINANCE</div>
+          <h1 class="text-2xl sm:text-3xl font-bold font-headline text-on-surface dark:text-white tracking-tight mt-0.5">Fee Collection &amp; Student Dues</h1>
+          <p class="text-xs sm:text-sm text-on-surface-variant dark:text-slate-400 mt-0.5">Find a student to collect outstanding fees or browse all student fee profiles in Cards / Table view.</p>
+        </div>
+        <a href="academics-setup.html#fees" class="fp-tag-btn fp-no-underline">Configure Class Fees &rarr;</a>
+      </div>
 
-        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 px-3.5 py-3 rounded-lg bg-surface-container-low dark:bg-slate-950/70 border border-outline-variant/30 dark:border-slate-800">
-          <div class="flex items-center gap-3 flex-wrap">
-            <div id="stuAvatar" class="w-9 h-9 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center font-headline font-bold text-sm shrink-0">AP</div>
-            <p id="stuSummaryText" class="text-sm font-medium text-on-surface dark:text-slate-100">Loading student ledger...</p>
-          </div>
-          <button id="viewLedgerBtn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 text-primary dark:text-primary-fixed text-xs font-semibold border border-outline-variant/60 dark:border-slate-700 hover:bg-secondary-container transition-colors shrink-0">
-            View Full Ledger
-          </button>
+      <!-- 3 KPI Stat Cards -->
+      <section class="fp-stats-grid" aria-label="Fee Collection Summary">
+        <div class="fp-stat-card">
+          <div class="fp-stat-label">Collected (This AY)</div>
+          <div id="statCollected" class="fp-stat-val fp-green">₹0</div>
+        </div>
+        <div class="fp-stat-card">
+          <div class="fp-stat-label">Outstanding Dues</div>
+          <div id="statOutstanding" class="fp-stat-val fp-amber">₹0</div>
+        </div>
+        <div class="fp-stat-card">
+          <div class="fp-stat-label">Receipts Issued</div>
+          <div id="statReceipts" class="fp-stat-val">0</div>
         </div>
       </section>
 
-      <!-- 2. Split 60/40 Workspace -->
-      <section class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <!-- Left 60%: Fee Heads & Pending Dues Ledger -->
-        <div class="lg:col-span-7 bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-outline-variant/30 dark:border-slate-800 overflow-hidden">
-          <div class="px-6 py-4 flex items-center justify-between bg-surface-container-low/60 dark:bg-slate-950/50 border-b border-outline-variant/30 dark:border-slate-800">
-            <div>
-              <h1 class="text-base font-bold font-headline text-on-surface dark:text-white">School Fee Heads &amp; Pending Dues Ledger</h1>
-              <p class="text-xs text-on-surface-variant dark:text-slate-400 mt-0.5">Admission, Annual School, Lab, Library &amp; Exam Fees (No Tuition Fee)</p>
+      <!-- 2 Tabs Bar -->
+      <div class="fp-tabs-bar">
+        <div role="tablist" aria-label="Fee Workspace Tabs" class="fp-tablist">
+          <button id="tabCollectBtn" type="button" role="tab" data-tab="collect" aria-selected="true" class="fp-tab-btn">Fee Collection</button>
+          <button id="tabStudentsBtn" type="button" role="tab" data-tab="students" aria-selected="false" class="fp-tab-btn">Students &amp; Fee Details</button>
+        </div>
+        <span id="overviewCountBadge" class="fp-pill">0 students</span>
+      </div>
+
+      <!-- TAB 1: FEE COLLECTION (Redesigned from fee-collection-preview) -->
+      <section id="panelCollect" role="tabpanel" aria-labelledby="tabCollectBtn" class="space-y-5">
+        <div class="fp-collect-layout">
+          <!-- Left: Student lookup list -->
+          <div class="fp-box">
+            <h2 class="fp-box-title">Student lookup</h2>
+            <p class="fp-box-sub">Search name, admission ID or class</p>
+            <div class="flex flex-col sm:flex-row gap-2 mt-3.5">
+              <input id="lookupSearchInput" type="search" autocomplete="off" placeholder="Search students..." class="fp-input fp-flex-grow">
+              <select id="lookupClassFilter" aria-label="Filter lookup by class" class="fp-select fp-lookup-class-sel">
+                <option value="all">All Classes</option>
+              </select>
             </div>
-            <div class="flex items-center gap-2">
-              <button id="openAddFeeHeadBtn" type="button" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-primary dark:text-primary-fixed border border-outline-variant/50 dark:border-slate-700 hover:bg-secondary-container">+ Add Fee Head</button>
-              <span id="pendingCountPill" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-primary-container text-on-primary-container">0 Pending</span>
-            </div>
+            <div id="lookupStudentList" class="fp-lookup-list" aria-live="polite"></div>
           </div>
 
-          <div tabindex="0" role="region" aria-label="Student Fee Items Table" class="table-scroll-region">
-            <table class="w-full text-left border-collapse">
+          <!-- Right: Collect payment -->
+          <form id="collectPaymentForm" class="fp-box">
+            <div class="fp-box-head">
+              <div class="min-w-0">
+                <h2 class="fp-box-title">Collect payment</h2>
+                <p id="selectedStuSubtitle" class="fp-box-sub">Select a student from the left list</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button id="openAddFeeHeadBtn" type="button" class="fp-tag-btn">+ Add Fee Head</button>
+                <button id="viewLedgerBtn" type="button" class="fp-tag-btn">Fee ledger</button>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-2 mt-3 text-xs">
+              <label class="inline-flex items-center gap-2 cursor-pointer fp-muted-inline">
+                <input id="selectAllFees" type="checkbox" class="fp-checkbox-sm">
+                <span>Select all pending fees</span>
+              </label>
+              <span id="pendingCountPill" class="fp-pill">0 Pending</span>
+            </div>
+
+            <div id="feeChecklistBody" class="fp-fee-list"></div>
+
+            <div class="fp-fields-2">
+              <div>
+                <label for="paymentModeSelect" class="fp-field-label">Payment method</label>
+                <select id="paymentModeSelect" class="fp-select">
+                  <option value="Cash">Cash</option>
+                  <option value="UPI" selected>UPI</option>
+                  <option value="Card">Card</option>
+                  <option value="Bank Transfer">Bank Transfer</option>
+                </select>
+              </div>
+              <div>
+                <label for="amountReceivedInput" class="fp-field-label">Amount received (₹)</label>
+                <input id="amountReceivedInput" type="number" min="1" step="1" placeholder="Full selected total" class="fp-input fp-tabular">
+              </div>
+            </div>
+
+            <div class="mt-3">
+              <label for="txnRefInput" class="fp-field-label">Reference / Transaction ID (optional)</label>
+              <input id="txnRefInput" type="text" maxlength="80" placeholder="e.g. UPI/432891029384" class="fp-input">
+            </div>
+
+            <div class="fp-summary-bar">
+              <strong class="fp-text-inline text-sm">Selected total</strong>
+              <strong id="selectedTotalDisplay" class="fp-summary-total">₹0</strong>
+            </div>
+
+            <button id="collectSubmitBtn" type="submit" class="fp-primary-btn">
+              Collect ₹0 &amp; Issue Receipt
+            </button>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 mt-3">
+              <button id="openDiscountModalBtn" type="button" class="text-xs font-semibold text-primary dark:text-primary-fixed hover:underline">
+                % Request Principal Discount
+              </button>
+              <span class="text-[11px] fp-muted-inline">Receipt <strong id="nextReceiptPreview">#REC-2026-4412</strong> is immutable.</span>
+            </div>
+          </form>
+        </div>
+
+        <!-- Recent Receipts -->
+        <section class="fp-box fp-card-flush">
+          <div class="flex items-center justify-between px-5 py-4 fp-receipts-head">
+            <h2 class="fp-box-title fp-receipts-title">Recent receipts</h2>
+            <span id="receiptsDateLabel" class="fp-box-sub fp-receipts-date">Today</span>
+          </div>
+          <div tabindex="0" role="region" aria-label="Recent Fee Receipts Table" class="table-scroll-region">
+            <table class="fp-table fp-table-compact">
               <thead>
-                <tr class="text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant dark:text-slate-400 bg-surface-container-low/40 dark:bg-slate-950/30 border-b border-outline-variant/30 dark:border-slate-800">
-                  <th class="py-3 pl-6 pr-2 w-10">
-                    <input id="selectAllFees" type="checkbox" aria-label="Select all pending fee items" class="rounded border-outline-variant text-primary focus:ring-primary">
-                  </th>
-                  <th class="py-3 px-3">Fee Head</th>
-                  <th class="py-3 px-3">Due Date</th>
-                  <th class="py-3 px-3">Status</th>
-                  <th class="py-3 pl-3 pr-6 text-right">Due Amount</th>
+                <tr>
+                  <th>Receipt #</th>
+                  <th>Student</th>
+                  <th>Amount</th>
+                  <th>Mode</th>
+                  <th>Issued At</th>
+                  <th class="fp-align-right">Action</th>
                 </tr>
               </thead>
-              <tbody id="feeItemsBody" class="divide-y divide-outline-variant/30 dark:divide-slate-800 text-sm"></tbody>
+              <tbody id="recentReceiptsBody"></tbody>
             </table>
           </div>
-
-          <div class="px-6 py-3.5 bg-surface-container-low/50 dark:bg-slate-950/40 border-t border-outline-variant/30 dark:border-slate-800 flex items-center justify-between flex-wrap gap-2">
-            <button id="openDiscountModalBtn" type="button" class="text-xs font-semibold text-primary dark:text-primary-fixed hover:underline">
-              % Request Principal Discount
-            </button>
-            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-surface-container-high dark:bg-slate-800 text-on-surface-variant dark:text-slate-300">
-              Requires Principal Approval
-            </span>
-          </div>
-        </div>
-
-        <!-- Right 40%: Collect Payment & Generate Receipt -->
-        <form id="collectPaymentForm" class="lg:col-span-5 bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-outline-variant/30 dark:border-slate-800 p-6 space-y-5">
-          <div>
-            <h2 class="text-base font-bold font-headline text-on-surface dark:text-white">Collect Payment &amp; Generate Receipt</h2>
-            <p class="text-xs text-on-surface-variant dark:text-slate-400 mt-0.5">Verify amount and payment mode before issuing</p>
-          </div>
-
-          <div class="p-4 rounded-xl bg-surface-container-low dark:bg-slate-950 flex items-center justify-between border border-outline-variant/30 dark:border-slate-800">
-            <span class="text-xs font-semibold text-on-surface-variant dark:text-slate-400">Selected Total</span>
-            <span id="selectedTotalDisplay" class="text-3xl font-extrabold font-headline text-primary dark:text-primary-fixed tracking-tight tabular-nums">₹0</span>
-          </div>
-
-          <div class="space-y-1.5">
-            <label for="partialPaymentInput" class="block text-xs font-semibold text-on-surface dark:text-slate-200">Partial Payment (Optional)</label>
-            <div class="relative">
-              <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-on-surface-variant">₹</span>
-              <input id="partialPaymentInput" type="number" min="1" step="1" placeholder="Leave blank for full selected total" class="w-full pl-8 pr-4 py-2.5 rounded-lg bg-surface-container-low dark:bg-slate-950 text-sm text-on-surface dark:text-white border border-outline-variant/50 dark:border-slate-700">
-            </div>
-          </div>
-
-          <div class="space-y-2">
-            <span class="block text-xs font-semibold text-on-surface dark:text-slate-200">Payment Mode</span>
-            <div id="paymentModes" class="grid grid-cols-2 sm:grid-cols-4 gap-2" role="group" aria-label="Payment Mode">
-              <button type="button" data-mode="Cash" aria-pressed="false" class="mode-pill px-3 py-2 rounded-lg text-xs font-semibold bg-surface-container-low dark:bg-slate-800 text-on-surface-variant dark:text-slate-300">Cash</button>
-              <button type="button" data-mode="UPI" aria-pressed="true" class="mode-pill px-3 py-2 rounded-lg text-xs font-semibold bg-primary text-white shadow-sm">UPI</button>
-              <button type="button" data-mode="Card" aria-pressed="false" class="mode-pill px-3 py-2 rounded-lg text-xs font-semibold bg-surface-container-low dark:bg-slate-800 text-on-surface-variant dark:text-slate-300">Card</button>
-              <button type="button" data-mode="Bank Transfer" aria-pressed="false" class="mode-pill px-3 py-2 rounded-lg text-xs font-semibold bg-surface-container-low dark:bg-slate-800 text-on-surface-variant dark:text-slate-300">Bank Transfer</button>
-            </div>
-          </div>
-
-          <div class="space-y-1.5">
-            <label for="txnRefInput" class="block text-xs font-semibold text-on-surface dark:text-slate-200">Reference / Transaction ID</label>
-            <input id="txnRefInput" type="text" maxlength="80" placeholder="e.g. UPI/432891029384" class="w-full px-3.5 py-2.5 rounded-lg bg-surface-container-low dark:bg-slate-950 text-sm text-on-surface dark:text-white border border-outline-variant/50 dark:border-slate-700">
-          </div>
-
-          <div class="flex items-start gap-2.5 p-3 rounded-lg bg-secondary-container/60 dark:bg-slate-800 text-on-secondary-container dark:text-slate-200 text-xs">
-            <span>Receipt <strong id="nextReceiptPreview" class="font-semibold">#REC-2026-4412</strong> is immutable and cannot be deleted once issued.</span>
-          </div>
-
-          <button id="collectSubmitBtn" type="submit" class="w-full py-3 px-4 rounded-lg bg-primary hover:bg-primary-dim text-white font-semibold text-sm shadow-sm transition-colors">
-            Collect ₹0 &amp; Print Receipt
-          </button>
-        </form>
+        </section>
       </section>
 
-      <!-- 3. Recent Receipts Issued -->
-      <section class="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-outline-variant/30 dark:border-slate-800 overflow-hidden">
-        <div class="px-6 py-4 flex items-center justify-between bg-surface-container-low/60 dark:bg-slate-950/50 border-b border-outline-variant/30 dark:border-slate-800">
-          <h2 class="text-sm font-bold font-headline text-on-surface dark:text-white">Recent Receipts Issued</h2>
-          <span id="receiptsDateLabel" class="text-xs text-on-surface-variant dark:text-slate-400">Today</span>
+      <!-- TAB 2: STUDENTS & FEE DETAILS (Redesigned from student-cards) -->
+      <section id="panelStudents" role="tabpanel" aria-labelledby="tabStudentsBtn" class="hidden space-y-4">
+        <div class="fp-toolbar" aria-label="Student Filters">
+          <input id="dirSearchInput" type="search" autocomplete="off" placeholder="Search name, admission, guardian or phone…" class="fp-input">
+          <select id="dirClassFilter" aria-label="Filter by class" class="fp-select">
+            <option value="">All classes</option>
+          </select>
+          <select id="dirTypeFilter" aria-label="Filter by admission type" class="fp-select">
+            <option value="">All admission types</option>
+            <option value="New Admission">New Admission</option>
+            <option value="Continuing">Continuing</option>
+          </select>
+          <select id="dirDueFilter" aria-label="Filter by fee status" class="fp-select">
+            <option value="">All fee status</option>
+            <option value="due">Pending dues only</option>
+            <option value="paid">Fully paid</option>
+          </select>
         </div>
 
-        <div tabindex="0" role="region" aria-label="Recent Fee Receipts Table" class="table-scroll-region">
-          <table class="w-full text-left border-collapse">
-            <thead>
-              <tr class="text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant dark:text-slate-400 bg-surface-container-low/40 dark:bg-slate-950/30 border-b border-outline-variant/30 dark:border-slate-800">
-                <th class="py-2.5 pl-6 pr-3">Receipt #</th>
-                <th class="py-2.5 px-3">Student</th>
-                <th class="py-2.5 px-3">Amount</th>
-                <th class="py-2.5 px-3">Mode</th>
-                <th class="py-2.5 px-3">Issued At</th>
-                <th class="py-2.5 pl-3 pr-6 text-right">Action</th>
-              </tr>
-            </thead>
-            <tbody id="recentReceiptsBody" class="divide-y divide-outline-variant/30 dark:divide-slate-800 text-sm"></tbody>
-          </table>
+        <div class="fp-viewbar">
+          <span id="dirMatchSummary">Student profiles</span>
+          <div class="fp-viewcontrols">
+            <button id="dirFeeToggleBtn" type="button" aria-pressed="true" class="fp-ctrl-btn">₹ Hide fees</button>
+            <div class="fp-toggle-group" role="group" aria-label="View mode">
+              <button id="dirCardsViewBtn" type="button" aria-pressed="true" class="fp-ctrl-btn">▦ Cards</button>
+              <button id="dirTableViewBtn" type="button" aria-pressed="false" class="fp-ctrl-btn">☰ Table</button>
+            </div>
+          </div>
         </div>
+
+        <div id="dirResults" class="fp-cards-grid" aria-live="polite"></div>
       </section>
     </main>
   </div>
@@ -202,7 +244,7 @@
       <h3 id="ledgerModalTitle" class="text-base font-bold font-headline">Full Student Fee Ledger</h3>
       <button id="closeLedgerBtn" type="button" aria-label="Close" class="px-2 py-1 text-sm">&times;</button>
     </div>
-    <div id="ledgerModalBody" class="space-y-3 max-h-[65vh] overflow-y-auto text-sm"></div>
+    <div id="ledgerModalBody" class="space-y-2.5 max-h-[65vh] overflow-y-auto text-sm"></div>
   </dialog>
 
   <!-- Request Principal Discount Modal -->
@@ -228,14 +270,14 @@
     </form>
   </dialog>
 
-  <!-- Add Non-Tuition School Fee Head Modal -->
+  <!-- Add School Fee Head Modal -->
   <dialog id="addFeeHeadDialog" closedby="any" class="rounded-xl p-6 max-w-md w-full bg-white dark:bg-slate-900 text-on-surface dark:text-white border border-outline-variant/50 dark:border-slate-700 shadow-xl">
     <form id="addFeeHeadForm" class="space-y-4">
       <div class="flex items-center justify-between border-b border-outline-variant/30 dark:border-slate-800 pb-3">
         <h3 class="text-base font-bold font-headline">Add School Fee Head</h3>
         <button id="closeAddFeeHeadBtn" type="button" aria-label="Close" class="px-2 py-1 text-sm">&times;</button>
       </div>
-      <p class="text-xs text-on-surface-variant dark:text-slate-400">Add Admission, Annual School, Exam, Lab, Transport, Library, or Sports fees. Tuition fees are not permitted.</p>
+      <p class="text-xs text-on-surface-variant dark:text-slate-400">Add School Monthly, Admission, Exam, Lab, Transport, Library, or Sports fees directly to this student ledger.</p>
       <div>
         <label for="newFeeHeadName" class="block text-xs font-semibold uppercase mb-1">Fee Head Name</label>
         <input id="newFeeHeadName" type="text" required maxlength="80" placeholder="e.g. Transport Fee / ID Card Fee" class="w-full rounded-lg border border-outline-variant dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">

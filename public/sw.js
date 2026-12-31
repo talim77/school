@@ -1,29 +1,22 @@
 'use strict';
 
 const BASE_PATH = self.location.pathname.replace(/\/sw\.js$/, '');
-const CACHE_NAME = 'vidyaos-shell-v15';
+const CACHE_NAME = 'vidyaos-sandbox-v9';
 const PRECACHE_ASSETS = [
   `${BASE_PATH}/login.html`,
+  `${BASE_PATH}/result.html`,
   `${BASE_PATH}/dashboard.html`,
-  `${BASE_PATH}/staff-dashboard.html`,
-  `${BASE_PATH}/teacher-dashboard.html`,
   `${BASE_PATH}/roles.html`,
   `${BASE_PATH}/students.html`,
+  `${BASE_PATH}/attendance.html`,
   `${BASE_PATH}/directory.html`,
   `${BASE_PATH}/fees.html`,
-  `${BASE_PATH}/attendance.html`,
   `${BASE_PATH}/academic.html`,
   `${BASE_PATH}/academics-setup.html`,
-  `${BASE_PATH}/timetable.html`,
-  `${BASE_PATH}/teacher-timetable.html`,
-  `${BASE_PATH}/approvals.html`,
-  `${BASE_PATH}/notices.html`,
   `${BASE_PATH}/marks.html`,
-  `${BASE_PATH}/homework.html`,
-  `${BASE_PATH}/settings.html`,
-  `${BASE_PATH}/notifications.html`,
-  `${BASE_PATH}/profile.html`,
   `${BASE_PATH}/css/styles.css`,
+  `${BASE_PATH}/css/stitch-fixes.css`,
+  `${BASE_PATH}/css/fees-redesign.css`,
   `${BASE_PATH}/manifest.webmanifest`,
   `${BASE_PATH}/icons/vidyaos-crest.svg`,
   `${BASE_PATH}/js/theme-init.js`,
@@ -31,25 +24,16 @@ const PRECACHE_ASSETS = [
   `${BASE_PATH}/js/offline-db.js`,
   `${BASE_PATH}/js/app-shell.js`,
   `${BASE_PATH}/js/login.js`,
+  `${BASE_PATH}/js/result.js`,
   `${BASE_PATH}/js/dashboard.js`,
-  `${BASE_PATH}/js/staff-dashboard.js`,
-  `${BASE_PATH}/js/teacher-dashboard.js`,
   `${BASE_PATH}/js/roles.js`,
   `${BASE_PATH}/js/students.js`,
+  `${BASE_PATH}/js/attendance.js`,
   `${BASE_PATH}/js/directory.js`,
   `${BASE_PATH}/js/fees.js`,
-  `${BASE_PATH}/js/attendance.js`,
   `${BASE_PATH}/js/academic.js`,
   `${BASE_PATH}/js/academics-setup.js`,
-  `${BASE_PATH}/js/timetable.js`,
-  `${BASE_PATH}/js/teacher-timetable.js`,
-  `${BASE_PATH}/js/approvals.js`,
-  `${BASE_PATH}/js/notices.js`,
-  `${BASE_PATH}/js/marks.js`,
-  `${BASE_PATH}/js/homework.js`,
-  `${BASE_PATH}/js/settings.js`,
-  `${BASE_PATH}/js/notifications.js`,
-  `${BASE_PATH}/js/profile.js`
+  `${BASE_PATH}/js/marks.js`
 ];
 
 self.addEventListener('install', (event) => {
